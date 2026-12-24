@@ -26,6 +26,9 @@ and open the address it prints. Any static file server will do.
 - **Drag the timeline.** It is also the family tree of the villages.
 - **Ask "How do they say…"** something, and look for the pale lines.
 - **Click any word** to read its whole life, back to the person who first said it, and hear it change.
+- **Be washed ashore.** Arrive as a stranger without a word, point at things, be taught, be misunderstood. Then let the centuries run and see what became of what you said.
+![A beach with huts, a wreck and a fire. A villager points out to sea and says a word for it](docs/shore.jpg)
+
 - **Be the linguist.** Hear some cousin words and work out the ancestor they came from.
 - **Name your own island.** The same name always grows the same island, and `#quiet-heron-417--y1100` opens one at a year.
 
@@ -44,6 +47,8 @@ On the island called `quiet-heron-417`, somebody in the year 104 said "Peace is 
 **Endings.** Six things need saying again and again: more than one, at a place, belonging to someone, over and done, still to come, not so. People press an ordinary word into service, such as *old* for things that are over. As the village's sounds change, the helper wears down. When it is too slight to stand alone it becomes part of the word beside it, and later sound changes run through the two together. That is where irregular words come from. Endings can also wear away to nothing, and then a new helper has to be found.
 
 **Voice.** Words are put together from about 1,300 short clips of two mouths (`mouths/`): each consonant going into each vowel and back, and each pair again as the last syllable of a word, because a real ending can't be faked with a fade. The clips came from [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), a small open speech model, which was asked for nonsense like *papa* and *kiki*. It never says a word of the island's languages. Those are joined here from half-clips, one turn of the vocal folds at a time, and the timing, the melody, the pitch and the size of each villager's throat are worked out in the page. Until the clips arrive, or if they can't, a simulated throat speaks instead: a row of short pipes from the vocal folds to the lips, with a nose off the side, after Kelly and Lochbaum. A saying is spoken in one breath, with the voice stepping down to rest at its end. Voices come from where their village is on the screen: dry when they are beside you, softer, duller and a little airier from far off, and the sea is filtered noise following two long lists of waves that never line up the same way twice in a sitting.
+
+**Strangers.** You can be washed ashore at any village by the sea, from the year 40 to 1100. Up to that evening the island is the one everybody else sees. Then there is one more person on it, and history goes its own way. What you say is passed to the same few lines of code that decide whether any islander's word is understood, learned or let go. You can go in the spring, or stay, marry and be buried there. The hills behind the beach are the island's own, seen from that shore. A visit is written into its link (`#quiet-heron-417--v…`), so the same island can be opened again with you in its past.
 
 ### What is made, and what grows
 
@@ -88,6 +93,23 @@ I expected careless speech to be what wears a helper word down. Here it makes no
 
 That frequent words stay irregular longest is something I put in: children who rarely hear an odd form regularise it. The irregular forms themselves were not written.
 
+### Does a stranger's word get a fair hearing?
+
+`npm run evidence:visits` puts strangers ashore on twelve islands in the year 200 and counts whose words are still said 10, 50 and 200 years on.
+
+| | 10 years | 50 | 200 |
+| --- | --- | --- | --- |
+| The islanders' own new words | 55% | 35% | 5% |
+| A new name for something they already know | 18% | 5% | 3% |
+| Their own word, used for the wrong thing | 8% | 4% | 0% |
+| A name for a thing they had never seen | 100% | 100% | 92% |
+
+These are for strangers who say a thing three times to one child and leave in the spring. If they stay, nearly every word is still said after ten years, because they are still saying it, but after 200 it is no better off (about 2%, against 3% and 0%).
+
+The last row is the exception, and it is how loanwords mostly happen: a word does best when it arrives with the thing it names. I didn't tune it. It follows the rule already used when a villager invents something, where about two in five people learn the maker's name for it at once. That is generous to the visitor, and there were only twelve of them. The other rows are 50 or 60 words each.
+
+A stranger differs from an islander in two ways. They never make up a word you didn't choose, and if they are leaving in the spring they can't die before then.
+
 ### How far to trust this
 
 Six islands is a small sample, the thresholds are mine, and "4.7 languages" depends on where I drew the line between a dialect and a language. Real linguists have that problem too.
@@ -98,9 +120,10 @@ Six islands is a small sample, the thresholds are mine, and "4.7 languages" depe
 | --- | --- |
 | `src/sim` | The world, the people, the sounds. Runs without a browser. |
 | `src/history.js`, `src/endings.js`, `src/stories.js`, `src/prose.js` | Asking what happened, finding the small things, saying it in English |
+| `src/sim/visit.js`, `src/ashore.js`, `src/castaway.js` | What a stranger can do, how the day goes, what became of it |
 | `src/voice` | The synthesiser |
 | `src/ui`, `src/main.js` | The painted island, the timeline, the pages |
-| `tools/evidence.js`, `tools/evidence-endings.js` | The measurements above |
+| `tools/evidence.js`, `tools/evidence-endings.js`, `tools/evidence-visits.js` | The measurements above |
 | `test` | `npm test` |
 
 The simulation uses only a seeded random generator and basic arithmetic, so an island should come out the same in every browser. I have only checked it in Chromium and Node, which share an engine.

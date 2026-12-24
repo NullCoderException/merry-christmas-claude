@@ -6,6 +6,7 @@ import { cap, gloss } from '../history.js';
 import { Prose, q, num, plural, list } from '../prose.js';
 import { find } from '../stories.js';
 import { EndingPages, needName } from '../endings.js';
+import { VisitPages } from '../castaway.js';
 import { NEEDS } from '../sim/grammar.js';
 import { tint, rgb } from './color.js';
 
@@ -29,7 +30,7 @@ const GROUPS = [
 
 export class Sheet {
   constructor(app) { this.app = app; }
-  setWorld(h) { this.h = h; this.p = new Prose(h); this.ends = new EndingPages(h, this.p); }
+  setWorld(h) { this.h = h; this.p = new Prose(h); this.ends = new EndingPages(h, this.p); this.left = new VisitPages(h, this.p); }
 
   // Families of words for c across the island, in the order they first appeared.
   families(c, t) {
@@ -45,10 +46,10 @@ export class Sheet {
 
   render(view, t) {
     const [kind, id, id2] = view;
-    return ({ island: () => this.island(t), ask: () => this.ask(t), concept: () => this.concept(id, t), word: () => this.word(id, t), village: () => this.village(id, t), person: () => this.person(id, t), compare: () => this.compare(id, id2, t), about: () => this.about(t), guess: () => this.guess(id, t, id2), stories: () => this.stories(t), marker: () => this.ends.marker(this.h.i.villages[id], id2, t), need: () => this.ends.need(id, t) })[kind]();
+    return ({ island: () => this.island(t), ask: () => this.ask(t), concept: () => this.concept(id, t), word: () => this.word(id, t), village: () => this.village(id, t), person: () => this.person(id, t), compare: () => this.compare(id, id2, t), about: () => this.about(t), guess: () => this.guess(id, t, id2), stories: () => this.stories(t), marker: () => this.ends.marker(this.h.i.villages[id], id2, t), need: () => this.ends.need(id, t), visit: () => this.left.page(t) })[kind]();
   }
   title(view) {
-    return { island: 'The island', ask: 'Ask for a word', concept: 'On the map', word: 'The life of a word', village: 'A village', person: 'A person', compare: 'Side by side', about: 'About', guess: 'A question of ancestors', stories: 'Small things found', marker: 'The life of an ending', need: 'On the map' }[view[0]];
+    return { island: 'The island', ask: 'Ask for a word', concept: 'On the map', word: 'The life of a word', village: 'A village', person: 'A person', compare: 'Side by side', about: 'About', guess: 'A question of ancestors', stories: 'Small things found', marker: 'The life of an ending', need: 'On the map', visit: 'A visit' }[view[0]];
   }
 
   island(t) {
@@ -71,8 +72,18 @@ export class Sheet {
     if (langs.length > 1) s += '<p class="small soft" style="margin-top:8px">Each people is listed under its own word for ‘person’. Villages are counted as one language while they could still follow each other.</p>';
     const f = this.found(t);
     if (f.length) s += `<h2>Small things found</h2>${f.slice(0, 5).map((x) => this.tale(x)).join('')}${f.length > 5 ? '<div class="btns"><button class="btn quiet" data-go="stories">All of them</button></div>' : ''}`;
+    s += this.shoreDoor(t);
     if (t > 350 && live.length > 4) s += '<h2>Be the linguist</h2><p>Hear one word from several villages, and work out what it was before they parted. Here, unlike anywhere else, you can check.</p><div class="btns"><button class="btn quiet" data-guess="new">Try one</button></div>';
     return s;
+  }
+
+  // Somewhere a stranger could come ashore, if this is still the island as it was.
+  landing(t) { return this.h.i.visit || t < 40 || t > 1100 ? [] : this.h.villages(t).filter((v) => this.h.site(v).env.sea > .45 && this.h.pop(v, t) > 12); }
+  shoreDoor(t) {
+    if (this.h.i.visit) return `<h2>The stranger</h2><p>${this.h.i.visit.mine ? 'You came ashore here once.' : 'Somebody from outside came ashore here once.'}</p><div class="btns"><button class="btn quiet" data-go="visit">What was left behind</button></div>`;
+    const at = this.landing(t); if (!at.length) return '';
+    const v = at.sort((a, b) => this.h.pop(b, t) - this.h.pop(a, t))[0];
+    return `<h2>Go there yourself</h2><p>Be washed ashore in the year ${Math.floor(t)}, a stranger without a word. See what they teach you, and what you leave behind.</p><div class="btns"><button class="btn quiet" data-land="${v.id}">Come ashore</button></div>`;
   }
 
   // A puzzle made of real words: their living descendants, and four candidates
@@ -189,6 +200,7 @@ ${GROUPS.map(([g, cs]) => `<section><h2>${g}</h2><div class="pick">${cs.map((c) 
     const L = h.languages(at).find((x) => x.villages.includes(v));
     if (L && L.villages.length > 1) s += `<p>They speak much as people do in ${list(L.villages.filter((u) => u !== v).map((u) => p.village(u, at)))}.</p>`;
     else if (L && at > 200) s += '<p>Nobody else on the island speaks quite like this.</p>';
+    if (!gone && this.landing(T).includes(v)) s += `<div class="btns"><button class="btn quiet" data-land="${v.id}">Come ashore here</button></div>`;
     if (v.taboo) s += '<p>Here, a word that was part of a dead person’s name may not be said again.</p>';
     const sayings = h.sayings(v, at);
     if (sayings.length) s += `<h2>What they say</h2>${sayings.map((pr) => {
@@ -210,8 +222,8 @@ ${GROUPS.map(([g, cs]) => `<section><h2>${g}</h2><div class="pick">${cs.map((c) 
     const { h, p } = this, i = h.i, x = i.people[id], dead = x.died >= 0 && x.died <= t, home = i.villages[x.home];
     let s = `<h1>${h.personName(id) || 'Nameless'}</h1>`;
     if (x.nameC) s += `<p class="soft">named for ${list(x.nameC.map(q))}</p>`;
-    s += x.born < 0 ? `<p>Came ashore in the landing, about ${-x.born} years old, without a word.` : `<p>Born in ${p.village(home, x.born)} in ${x.born}${x.parents ? `, child of ${list(x.parents.filter((k) => k >= 0).map((k) => p.person(k)))}` : ''}.`;
-    s += dead ? ` Died in ${x.died}, aged ${x.died - x.born}.</p>` : x.born > t ? '' : ` ${Math.floor(t) - x.born} years old.</p>`;
+    if (x.guest) { s += `<p>A stranger, who came ashore at ${p.village(home, i.visit.came)} in ${i.visit.came}.${x.stays ? dead ? ` Stayed, and died in ${x.died}, aged ${x.died - x.born}.` : ' Stayed.' : ' Left in the spring.'}</p><p><a data-go="visit">What was left behind</a></p>`; } else s += x.born < 0 ? `<p>Came ashore in the landing, about ${-x.born} years old, without a word.` : `<p>Born in ${p.village(home, x.born)} in ${x.born}${x.parents ? `, child of ${list(x.parents.filter((k) => k >= 0).map((k) => p.person(k)))}` : ''}.`;
+    if (!x.guest) s += dead ? ` Died in ${x.died}, aged ${x.died - x.born}.</p>` : x.born > t ? '' : ` ${Math.floor(t) - x.born} years old.</p>`;
     const words = [];
     for (let k = 1; k < i.lexemes.length; k++) if (i.lexemes[k].by === id && i.lexemes[k].year <= t) words.push(k);
     if (words.length) {

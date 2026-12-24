@@ -9,6 +9,7 @@
     "start": "node tools/serve.js",
     "test": "node --test \"test/*.test.js\"",
     "evidence": "node tools/evidence.js",
-    "evidence:endings": "node tools/evidence-endings.js"
+    "evidence:endings": "node tools/evidence-endings.js",
+    "evidence:visits": "node tools/evidence-visits.js"
   }
 }

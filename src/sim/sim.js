@@ -68,6 +68,8 @@ export class Island {
     this.boats = false;
     this.travel = this.world.costs();
     this.tech = new Map();
+    this.hold = Infinity;          // a year to wait at, for somebody to arrive
+    this.visit = null;             // somebody from outside, see visit.js
     this.scratch = new Float64Array(SEG.length);
     this.grammar = this.opt.grammar ? new Grammar(this) : null;
     this.start();
@@ -366,8 +368,8 @@ export class Island {
   }
 
   talk(s, h, v, log) {
-    const { rng, cur } = this;
-    const c = this.topic(v), hAge = this.year - h.born, sAge = this.year - s.born;
+    const { rng } = this;
+    const c = this.topic(v), sAge = this.year - s.born;
     let word = 0, bw = .05;
     const base = c * K;
     for (let i = base; i < base + K; i++) if (s.wt[i] > bw) { bw = s.wt[i]; word = s.lex[i]; }
@@ -375,18 +377,24 @@ export class Island {
     if (!word) {
       const theirs = this.best(h, c); // "what do you call that?"
       if (theirs && this.opt.learning) { this.learn(s, c, this.adopt(v, theirs), sAge < 16 ? .4 : .25); return 0; }
-      if (sAge < 6 || !rng.chance(.4)) return 0;
+      if (sAge < 6 || s.guest || !rng.chance(.4)) return 0; // a stranger's only new words are the ones they chose
       word = this.invent(s, v, c);
       made = 1;
-    } else if (sAge > 11 && rng.float() < (v.clash.has(word) ? .08 : .009) * this.opt.innovation / (CONCEPTS[c].freq + (IS_CORE[c] ? 6 : 0))) {
+    } else if (sAge > 11 && !s.guest && rng.float() < (v.clash.has(word) ? .08 : .009) * this.opt.innovation / (CONCEPTS[c].freq + (IS_CORE[c] ? 6 : 0))) {
       word = this.invent(s, v, c, true);
       made = 1;
     }
-    const form = cur[word];
     // What might be meant here? The thing itself, something else in view, and
     // often enough something related.
     const d1 = this.topic(v);
     const d2 = rng.chance(.4) ? CONCEPTS[c].kinC[rng.int(CONCEPTS[c].kinC.length)] : c;
+    return this.exchange(s, h, v, c, word, made, d1, d2, log);
+  }
+
+  // One word said, and what the other makes of it: s says `word` for c while d1
+  // and d2 might also be meant. A visitor's words go through here like anyone's.
+  exchange(s, h, v, c, word, made, d1, d2, log) {
+    const { rng, cur } = this, form = cur[word], base = c * K, hAge = this.year - h.born;
     let guess = -1, g = .04;
     for (let i = base; i < base + K; i++) if (h.wt[i] > g && cur[h.lex[i]] === form) { g = h.wt[i]; guess = c; }
     if (d1 !== c) for (let i = d1 * K, e = i + K; i < e; i++) if (h.wt[i] > g && cur[h.lex[i]] === form) { g = h.wt[i]; guess = d1; }
@@ -412,6 +420,7 @@ export class Island {
       const z = appeal(word, meant);
       if (young || !already || rng.chance(.3 * s.charm * z)) this.learn(h, meant, this.adopt(v, word), !already ? .3 : (young ? .24 : .15) * z);
     }
+    this.guess = guess;
     if (v.active.length && (s.bits !== h.bits)) this.catchAccent(s, h, v, young);
     if (log) this.said.push(this.year, v.id, s.id, h.id, form, c, made ? 2 : ok, word);
     return made && !ok ? 3 : ok ? 1 : 2;
@@ -461,7 +470,7 @@ export class Island {
   advance(ms) {
     const until = performance.now() + ms;
     while (performance.now() < until) {
-      if (!this.under) { if (this.done) return false; this.under = this.unfold(); }
+      if (!this.under) { if (this.done || this.year >= this.hold) return false; this.under = this.unfold(); }
       if (this.under.next().done) this.under = null;
     }
     return true;
@@ -502,6 +511,7 @@ export class Island {
     this.fortune(now);
     if (year % CENSUS === 0 || year < 12) for (const v of this.villages) if (v.ended < 0) { this.census(v); yield; }
     if (year % 25 === 0) this.classify();
+    if (this.visit) this.visit.year();
     this.past = year;
   }
 
@@ -511,11 +521,11 @@ export class Island {
     for (let i = v.people.length - 1; i >= 0; i--) {
       const p = v.people[i], a = this.age(p);
       const q = a < 2 ? .05 : a < 14 ? .007 : a < 45 ? .008 : a < 60 ? .024 : a < 70 ? .06 : a < 82 ? .12 : .28;
-      if (rng.chance(q)) this.die(p, v);
+      if (rng.chance(q) && !(p.guest && !p.stays)) this.die(p, v);
     }
     // births
     const site = this.world.sites[v.site], n = v.people.length;
-    const adults = v.people.filter((p) => { const a = this.age(p); return a >= 18 && a <= 42; });
+    const adults = v.people.filter((p) => { const a = this.age(p); return a >= 18 && a <= 42 && !(p.guest && !p.stays); });
     const room = n < site.cap ? 1 : n < site.cap * 1.2 ? .55 : .15;
     let births = adults.length * .1 * room * (v.fading > 0 ? .3 : 1);
     if (v.fading > 0) v.fading--;

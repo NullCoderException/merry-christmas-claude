@@ -10,6 +10,9 @@ import { IslandMap } from './ui/map.js';
 import { River } from './ui/river.js';
 import { Sheet } from './ui/sheet.js';
 import { Ear } from './ui/audio.js';
+import { Ashore } from './ashore.js';
+import { without } from './castaway.js';
+import { pack, unpack, replay } from './sim/visit.js';
 
 const $ = (id) => document.getElementById(id);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -20,6 +23,7 @@ const app = {
 window.isogloss = app; // for the curious, in the console
 
 const ear = new Ear();
+const ashore = app.ashore = new Ashore(ear);
 const map = new IslandMap($('map'));
 const sheet = new Sheet(app);
 const river = new River($('river'), (y, drag) => { if (y !== null) seek(y); app.dragging = !!drag; }, (v) => open(['village', v.id]));
@@ -27,25 +31,67 @@ const river = new River($('river'), (y, drag) => { if (y !== null) seek(y); app.
 // --- arriving ---------------------------------------------------------------
 
 function readHash() {
-  const m = /^#([a-z0-9-]+?)(?:--y(\d+))?$/.exec(location.hash);
-  return m ? { seed: cleanSeed(m[1]), year: m[2] ? Math.min(END, +m[2]) : 0 } : null;
+  return readName(location.hash.slice(1));
 }
+// island, then perhaps a visit, then perhaps a year
+function readName(s) {
+  const m = /^([a-z0-9-]+?)(?:--v([A-Za-z0-9_]+))?(?:--y(\d+))?$/.exec(s.trim());
+  if (!m) return null;
+  let visit = null;
+  if (m[2]) try { visit = unpack(m[2]); visit.code = m[2]; } catch (e) { console.warn('That visit could not be read:', e.message); }
+  return { seed: cleanSeed(m[1]), visit, year: m[3] ? Math.min(END, +m[3]) : visit ? visit.year : 0 };
+}
+const nameNow = () => app.seed + (app.code ? '--v' + app.code : '');
 
-async function settle(seed, year = 0) {
+async function settle(seed, year = 0, visit = null) {
   const mine = app.arrival = (app.arrival || 0) + 1;
   app.island = null;
   $('seed').value = seed;
   const island = new Island(seed);
+  if (visit) island.hold = visit.year;
   await new Promise((ok) => setTimeout(ok, 20));
   const painted = await paintTerrain(island.world);
   if (mine !== app.arrival) return;
   const h = new History(island);
-  Object.assign(app, { island, h, t: 0, focus: -1, view: ['island'], trail: [], eventAt: 0, endingAt: 0, saidAt: 0, seed, want: year });
+  Object.assign(app, { island, h, t: 0, focus: -1, view: ['island'], trail: [], eventAt: 0, endingAt: 0, saidAt: 0, seed, want: year, painted, visiting: visit, code: visit ? visit.code : '', visitAt: 0 });
   sheet.setWorld(h); sheet.foundAt = -1;
   map.setWorld(island, h, painted);
   river.setWorld(island, h);
   layout(); refresh(true); label();
-  if (location.hash.slice(1).split('--')[0] !== seed) history.replaceState(null, '', '#' + seed);
+  if (visit || location.hash.slice(1).split('--')[0] !== seed || location.hash.includes('--v')) history.replaceState(null, '', '#' + nameNow());
+  greet();
+}
+
+// The first page, a little different if somebody has been here.
+function greet() {
+  const v = app.visiting;
+  $('hello').textContent = v ? `In the year ${v.year} a stranger was washed ashore on this island, without a word.` : 'Twenty-six people are about to land on an island. None of them has a word for anything.';
+  $('hello2').textContent = v ? 'They were taught a few, and said a few of their own. Then the years went on, as they do here.' : 'Nobody has written their language, and neither have I. They will point at things, make noises, misunderstand one another and slowly agree. Then they will have children, move away, and stop agreeing.';
+  $('begin').textContent = v ? 'See what became of them' : 'Watch them land';
+  $('wash').hidden = !!v;
+}
+
+// --- going there yourself ------------------------------------------------------
+
+async function goAshore(village, year) {
+  if (app.away || !app.painted || !app.island) return;
+  app.away = true; app.playing = false; ear.hush(); label();
+  const { seed, painted, island: before, h: was, t } = app;
+  const got = await ashore.land({ seed, painted, village, year }, () => {});
+  app.away = false;
+  if (!got) { app.t = t; label(); return; }
+  const { island, visit } = got, h = new History(island);
+  h.without = without(before, was, visit);
+  island.hold = Infinity;
+  app.stranger = { island, visit };
+  Object.assign(app, { island, h, t: year, want: 0, focus: -1, view: ['visit'], trail: [['island']], code: pack(visit), visiting: null, visitAt: 0, playing: true, pace: 3, lastDrawn: undefined });
+  sheet.setWorld(h); sheet.foundAt = -1; map.setWorld(island, h, painted); river.setWorld(island, h); skipTo(year);
+  const m = sheet.left.main(); if (m) app.focus = m.c;
+  history.replaceState(null, '', '#' + nameNow());
+  if (!app.begun) begin();
+  $('sheet').classList.toggle('shut', innerWidth <= 820);
+  layout(); map.fit(true); map.flyTo(visit.v, 1.5); setTimeout(() => { if (app.island === island) map.fit(false); }, 9000);
+  label(); refresh(true); ashore.close();
 }
 
 function begin() {
@@ -57,7 +103,8 @@ function begin() {
   setTimeout(() => { $('intro').hidden = true; }, 1000);
   $('sheet').classList.toggle('shut', innerWidth <= 820);
   layout(); label(); refresh(true);
-  if (app.t < 40) { map.flyTo(app.island.villages[0], 2.1); app.close = true; }
+  if (app.visiting) app.goOn = true;
+  if (app.t < 40 && !app.visiting) { map.flyTo(app.island.villages[0], 2.1); app.close = true; }
 }
 
 // --- time -------------------------------------------------------------------
@@ -70,6 +117,9 @@ function skipTo(t) {
   app.eventAt = 0;
   while (app.eventAt < e.length && e[app.eventAt].y <= t) app.eventAt++;
   const g = app.island.grammar ? app.island.grammar.events : [];
+  app.visitAt = 0;
+  const w = app.island.visit ? app.island.visit.events : [];
+  while (app.visitAt < w.length && w[app.visitAt].y <= t) app.visitAt++;
   app.endingAt = 0;
   while (app.endingAt < g.length && g[app.endingAt].y <= t) app.endingAt++;
   $('caption').classList.remove('on');
@@ -80,11 +130,13 @@ function frame(now) {
   const dt = Math.min(.1, (now - last) / 1000);
   last = now;
   requestAnimationFrame(frame);
+  if (app.away) return ashore.frame(dt);
   const i = app.island;
   if (!i) return;
+  if (app.visiting && !i.visit && i.past >= i.hold && !i.under) arrive(i);
   if (!i.done || i.under) i.advance(document.hidden ? 30 : app.want ? 45 : (app.begun ? 7 : 11) * Math.min(4, Math.max(1, dt * 60)));
   if (app.want) {
-    if (i.past >= app.want) { seek(app.want); app.want = 0; app.playing = false; label(); } else { app.t = i.past; }
+    if (i.past >= app.want) { seek(app.want); app.want = 0; app.playing = !!app.goOn; app.goOn = false; label(); refresh(true); } else { app.t = i.past; }
   } else if (app.playing && !app.dragging) {
     app.t = Math.min(i.past, app.t + dt * rate(app.t) * app.pace);
     if (app.t >= END) { app.playing = false; label(); }
@@ -98,6 +150,14 @@ function frame(now) {
   river.draw(dt, app.t, app.view[0] === 'village' ? i.villages[app.view[1]] : null);
 }
 const gap = () => (app.view[0] === 'island' ? (app.t < 12 ? 1 : app.t < 60 ? 3 : 10) : app.view[0] === 'concept' || app.view[0] === 'need' ? 5 : 25);
+
+// Somebody else's visit, done again from its link.
+function arrive(i) {
+  try { replay(i, app.visiting); } catch (e) { console.warn('That visit does not fit this island:', e.message); i.visit = null; app.code = ''; }
+  i.hold = Infinity;
+  if (i.visit) { const m = sheet.left.main(); app.view = ['visit']; app.trail = [['island']]; if (m) app.focus = m.c; }
+  label();
+}
 
 // --- what the map shows -----------------------------------------------------
 
@@ -171,9 +231,15 @@ function endings() {
   }
 }
 
+// News of the stranger's words.
+function aftermath() {
+  const x = app.island.visit;
+  while (x && app.visitAt < x.events.length && x.events[app.visitAt].y <= app.t) { const s = sheet.left.line(x.events[app.visitAt++]); if (s) caption(s[0], s[1]); }
+}
+
 // Things worth looking up for, said once and quietly.
 function happen() {
-  endings();
+  endings(); aftermath();
   const i = app.island, e = i.events, { p } = sheet, h = app.h;
   while (app.eventAt < e.length && e[app.eventAt].y <= app.t) {
     const x = e[app.eventAt++], v = x.v !== undefined ? i.villages[x.v] : null, at = Math.max(x.y, 1);
@@ -184,6 +250,8 @@ function happen() {
     if (x.type === 'abandoned') { s = `${p.village(v, at)} is empty. ${x.n ? `The last ${x.n === 1 ? 'one goes' : num(x.n) + ' go'} to live in ${p.village(i.villages[x.to], at)}.` : ''}`; w = 3; }
     if (x.type === 'lastspeaker' && x.unlike > .16) { s = `${p.person(x.p)} dies, the last to speak the way they did in ${p.village(v, v.ended)}.`; w = 4; }
     if (x.type === 'invention') { s = `In ${p.village(v, at)}, ${p.person(x.p)} has made something new, and calls it ${x.l ? p.word(x.l, at) : 'nothing yet'}: a ${gloss(x.c)}.`.replace('a bronze', 'bronze').replace('a cloth', 'cloth').replace('a bread', 'bread').replace('a writing', 'writing'); w = 2; }
+    if (x.type === 'stranger' && !i.visit.mine) { s = `A stranger is washed ashore at ${p.village(v, at)}, without a word.`; w = 4.5; }
+    if (x.type === 'gift' && !i.visit.mine) { s = `In ${p.village(v, at)} the stranger has something nobody has seen, and calls it ${p.word(x.l, at)}: a ${gloss(x.c)}.`; w = 4.6; }
     if (x.type === 'taboo') { s = `${p.person(x.p)} has died, and in ${p.village(v, at)} no one will say ${p.word(x.l, at)}, ‘${gloss(x.c)}’, any more.`; w = 3; }
     if (x.type === 'proverb') { const pr = i.proverbs[x.pr]; s = `${p.person(pr.by)}, in ${p.village(v, at)}: “${p.english(pr)}”`; w = 1.5; }
     if (x.type === 'famine') s = `A hungry winter in ${p.village(v, at)}. ${x.lost} die.`;
@@ -214,6 +282,7 @@ function open(view, { back = false } = {}) {
   app.view = view;
   if (view[0] === 'concept') app.focus = view[1];
   if (view[0] === 'island' || view[0] === 'need') app.focus = -1;
+  if (view[0] === 'visit') { const m = sheet.left.main(); app.focus = m ? m.c : -1; }
   if (view[0] === 'need') map.fit(false);
   if (view[0] === 'village' && !back) map.flyTo(app.island.villages[view[1]]);
   $('sheet').classList.remove('shut');
@@ -239,6 +308,8 @@ function label() {
   $('pace').textContent = app.pace + '×';
   $('sound').textContent = ear.on ? 'Sound on' : 'Sound off';
   $('sound').setAttribute('aria-pressed', ear.on);
+  $('yours').hidden = !(app.island && app.island.visit) || !app.begun;
+  $('yours').textContent = app.island && app.island.visit && !app.island.visit.mine ? 'Their words' : 'Your words';
   $('askword').textContent = app.focus >= 0 ? gloss(app.focus) + '?' : 'anything?';
 }
 
@@ -251,10 +322,12 @@ function sayWord(l, t, soft) {
 
 document.addEventListener('click', (e) => {
   if (!app.island) return;
-  const a = e.target.closest('[data-w],[data-v],[data-p],[data-c],[data-say],[data-go],[data-compare],[data-hearlife],[data-tour],[data-saying],[data-share],[data-leave],[data-guess],[data-option],[data-sayopt],[data-marker],[data-need],[data-sounds]');
+  const a = e.target.closest('[data-w],[data-v],[data-p],[data-c],[data-say],[data-go],[data-compare],[data-hearlife],[data-tour],[data-saying],[data-share],[data-leave],[data-guess],[data-option],[data-sayopt],[data-marker],[data-need],[data-sounds],[data-land],[data-unvisit]');
   if (!a) return;
   const d = a.dataset, i = app.island;
   if (d.say) return sayWord(+d.say, +d.t);
+  if (d.land) return goAshore(+d.land, Math.floor(app.t));
+  if (d.unvisit) { const y = Math.floor(app.t); return settle(app.seed, y).then(() => { app.goOn = false; open(['island']); }); }
   if (d.sounds) {
     const v = i.villages[+d.sv], who = voiceOf(v, Math.min(app.t, v.ended >= 0 ? v.ended - 1 : app.t), 1);
     app.quietUntil = performance.now() + 2500;
@@ -296,7 +369,7 @@ document.addEventListener('click', (e) => {
 const framed = window.parent !== window;
 function share(b) {
   // Inside a frame the address is not one anybody could visit; the name is enough.
-  const name = app.seed + (app.t > 5 ? '--y' + Math.floor(app.t) : ''), url = framed ? name : location.href.split('#')[0] + '#' + name;
+  const name = nameNow() + (app.t > 5 ? '--y' + Math.floor(app.t) : ''), url = framed ? name : location.href.split('#')[0] + '#' + name;
   const ok = () => { const was = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = was; }, 1800); };
   const no = () => { const s = document.createElement('p'); s.className = 'small'; s.textContent = url; b.closest('.btns').after(s); };
   if (navigator.clipboard) navigator.clipboard.writeText(url).then(ok, no); else no();
@@ -313,7 +386,7 @@ document.addEventListener('input', (e) => {
 });
 document.addEventListener('keydown', (e) => {
   if (e.target.id === 'hunt' && e.key === 'Enter') { const a = [...document.querySelectorAll('#page .pick a')].find((x) => !x.hidden); if (a) a.click(); return; }
-  if (e.target.tagName === 'INPUT' || !app.begun) return;
+  if (e.target.tagName === 'INPUT' || !app.begun || app.away) return;
   if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); $('play').click(); }
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') seek(app.t + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 50 : 5));
   if (e.key === 'Escape') $('shut').click();
@@ -327,6 +400,8 @@ map.onpick = (x) => {
 };
 
 $('begin').onclick = begin;
+$('wash').onclick = () => goAshore(-1, 180 + Math.floor(Math.random() * 240));
+$('yours').onclick = () => open(['visit']);
 $('play').onclick = () => { if (app.t >= END - 1) { seek(0); } app.playing = !app.playing; ear.wake(); label(); };
 $('pace').onclick = () => { app.pace = { 1: 3, 3: 8, 8: .5, .5: 1 }[app.pace]; label(); };
 $('sound').onclick = () => { ear.wake(); ear.mute(ear.on); label(); };
@@ -335,8 +410,8 @@ $('home').onclick = () => (app.view[0] === 'island' && !$('sheet').classList.con
 $('back').onclick = () => { if (app.trail.length) open(app.trail.pop(), { back: true }); };
 $('shut').onclick = () => { $('sheet').classList.add('shut'); app.focus = app.view[0] === 'concept' ? app.focus : -1; layout(); label(); };
 $('other').onclick = () => settle(randomSeedName());
-$('seedform').onsubmit = (e) => { e.preventDefault(); const [s, y] = $('seed').value.trim().split('--y'), seed = cleanSeed(s) || randomSeedName(); if (seed !== app.seed || +y) settle(seed, Math.min(END, +y || 0)); };
-window.addEventListener('hashchange', () => { const h = readHash(); if (!h) return; if (h.seed !== app.seed) settle(h.seed, h.year); else if (h.year) app.want = h.year; });
+$('seedform').onsubmit = (e) => { e.preventDefault(); const got = readName($('seed').value) || { seed: cleanSeed($('seed').value), year: 0 }, seed = got.seed || randomSeedName(); if (seed !== app.seed || got.year || got.visit || app.code) settle(seed, got.year, got.visit); };
+window.addEventListener('hashchange', () => { const h = readHash(); if (!h) return; if (h.seed !== app.seed || (h.visit ? h.visit.code : '') !== (app.code || '')) settle(h.seed, h.year, h.visit); else if (h.year) app.want = h.year; });
 
 function layout() {
   const small = innerWidth <= 820, shut = $('sheet').classList.contains('shut') || !app.begun, bar = $('bar').offsetHeight;
@@ -348,6 +423,6 @@ let sizing;
 window.addEventListener('resize', () => { clearTimeout(sizing); sizing = setTimeout(layout, 80); });
 
 const first = readHash();
-settle(first ? first.seed : 'quiet-heron-417', first ? first.year : 0);
+settle(first ? first.seed : 'quiet-heron-417', first ? first.year : 0, first ? first.visit : null);
 requestAnimationFrame(frame);
 void CONCEPTS; void CI; void N;

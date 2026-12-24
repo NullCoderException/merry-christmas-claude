@@ -15,7 +15,7 @@ export class Prose {
   constructor(h) { this.h = h; }
   word(l, t) { return W_(l, this.h.word(l, t)); }
   village(v, t) { return `<a data-v="${v.id}">${this.h.villageName(v, Math.max(t, v.founded)) || (v.id === 0 && t < 5 ? 'the first camp' : 'a village with no name yet')}</a>`; }
-  person(p) { return p >= 0 ? `<a data-p="${p}">${this.h.personName(p) || 'someone who had no name'}</a>` : 'someone'; }
+  person(p) { return p >= 0 ? `<a data-p="${p}">${this.h.personName(p) || (this.h.i.people[p].guest ? 'the stranger' : 'someone who had no name')}</a>` : 'someone'; }
 
   // Where a word came from, in a sentence or two.
   origin(l, t) {
@@ -24,15 +24,24 @@ export class Prose {
     let s;
     if (x.how === 'compound') s = `Put together by ${who} ${when} from ${this.word(x.from[0], x.year)} ${q(x.parts[0])} and ${this.word(x.from[1], x.year)} ${q(x.parts[1])}, to mean ${q(x.c)}.`;
     else if (x.how === 'name') s = `Made ${when} from ${this.word(x.from[0], x.year)} and ${this.word(x.from[1], x.year)}: ${list(x.parts.map(q))}.`;
+    else if (x.how === 'stranger') return `${this.brought(x, v, t)}${this.loaned(chain)}`;
     else if (x.how === 'echo') s = `First said ${when} by ${who}, as an imitation of the sound of ${q(x.c)}.`;
     else s = `First said ${when} by ${who}, who needed something to call ${q(x.c)}.`;
     if (v.id !== 0 || x.year > 60) s = s.replace(/\.$/, `, in ${this.village(v, t)}.`);
+    return s + this.loaned(chain);
+  }
+  // The word a visitor left.
+  brought(x, v, t) {
+    const me = this.h.i.visit && this.h.i.visit.mine;
+    return `${me ? 'You brought it' : 'A stranger brought it'} ashore at ${this.village(v, t)} in ${x.year}, and said it for ${q(x.c)}.`;
+  }
+  loaned(chain) {
     const loans = chain.filter((c) => c.x.how === 'borrowed');
     if (loans.length) {
       const b = loans[loans.length - 1].x, from = this.h.i.lexemes[b.from[0]];
-      s += ` ${loans.length > 1 ? 'It has been borrowed more than once; most lately' : 'It was borrowed'} from ${this.village(this.h.i.villages[from.v], b.year)} around ${b.year}, where they said ${this.word(b.from[0], b.year)}.`;
+      return ` ${loans.length > 1 ? 'It has been borrowed more than once; most lately' : 'It was borrowed'} from ${this.village(this.h.i.villages[from.v], b.year)} around ${b.year}, where they said ${this.word(b.from[0], b.year)}.`;
     }
-    return s;
+    return '';
   }
 
   // The order the pieces of a saying are spoken in.
