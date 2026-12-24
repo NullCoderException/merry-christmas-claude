@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Isogloss</title>
-<meta name="claude:search" content="Isogloss is a living simulation of an island where a language grows from nothing. Villagers invent words, agree, split into villages and drift apart into dialects and languages over 1,200 years. Watch the painted map, scrub a timeline that is also a family tree, click any word for its history, and hear it spoken by a synthesised voice. A conlang generator, historical linguistics toy and god-game to watch.">
+<meta name="claude:search" content="Isogloss is a living simulation of an island where a language grows from nothing. Villagers invent words, agree, split into villages and drift apart into dialects and languages over 1,200 years. Watch the painted map, scrub a timeline that is also a family tree, click any word for its history, and hear it spoken by a synthesised voice. Or be washed ashore as a stranger, learn a few words by pointing, and see what the centuries do to the ones you leave. A conlang generator, historical linguistics toy and god-game to watch.">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="description" content="An island in your browser where language grows from nothing.">
@@ -16,6 +16,7 @@
 <header id="top">
   <button id="home" title="About this island">Isogloss</button>
   <button id="ask" aria-haspopup="true"><span>How do they say</span> <b id="askword">anything?</b></button>
+  <button id="yours" hidden>Your words</button>
 </header>
 
 <p id="caption" role="status"></p>
@@ -38,15 +39,28 @@
 <section id="intro">
   <div>
     <h1>Isogloss</h1>
-    <p>Twenty-six people are about to land on an island. None of them has a word for anything.</p>
-    <p>Nobody has written their language, and neither have I. They will point at things, make noises, misunderstand one another and slowly agree. Then they will have children, move away, and stop agreeing.</p>
-    <p><button id="begin">Watch them land</button></p>
+    <p id="hello">Twenty-six people are about to land on an island. None of them has a word for anything.</p>
+    <p id="hello2">Nobody has written their language, and neither have I. They will point at things, make noises, misunderstand one another and slowly agree. Then they will have children, move away, and stop agreeing.</p>
+    <p><button id="begin">Watch them land</button> <button id="wash">Or be washed ashore yourself</button></p>
     <form id="seedform">
       <label for="seed">This island is called</label>
-      <input id="seed" autocomplete="off" spellcheck="false" maxlength="60">
+      <input id="seed" autocomplete="off" spellcheck="false" maxlength="900">
       <button type="submit">Go there</button>
       <button type="button" id="other">Find another</button>
     </form>
+  </div>
+</section>
+<section id="ashore" hidden aria-label="On the beach">
+  <canvas id="shore" aria-label="A beach, the people on it, and the things around them"></canvas>
+  <div id="drift"><output id="when"></output></div>
+  <button id="goback" aria-label="Leave the beach">←</button>
+  <div id="hands">
+    <p id="tell" role="status"></p>
+    <form id="make" hidden autocomplete="off">
+      <div><input id="noise" aria-label="Say something" placeholder="any sound you like" maxlength="24" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go"><button type="submit" class="chip main">Say it</button></div>
+      <div class="under"><button type="button" id="any">Whatever comes out</button><button type="button" id="low">Speak lower</button><span id="sounds"></span></div>
+    </form>
+    <div id="offer"></div>
   </div>
 </section>
 <script type="module" src="src/main.js"></script>

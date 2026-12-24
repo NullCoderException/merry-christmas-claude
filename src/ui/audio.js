@@ -70,6 +70,38 @@ export class Ear {
       f.connect(some); some.connect(foamGain.gain);
     }
   }
+  // A fire: a low flutter, and now and then a knot of wood letting go.
+  fire(on) {
+    const c = this.ctx; if (!c) return;
+    if (!on) { if (this.hearth) { this.hearth.g.gain.setTargetAtTime(0, c.currentTime, .8); clearInterval(this.hearth.clock); this.hearth = null; } return; }
+    if (this.hearth) return;
+    const g = c.createGain(); g.gain.value = 0; g.gain.setTargetAtTime(1, c.currentTime, 1.5); g.connect(this.out);
+    const snap = () => {
+      if (c.state !== 'running') return;
+      for (let k = Math.random() < .25 ? 4 : 1; k > 0; k--) {
+        const n = Math.round(c.sampleRate * (.004 + .018 * Math.random() ** 2)), b = c.createBuffer(1, n, c.sampleRate), a = b.getChannelData(0); for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * (1 - i / n) ** 4;
+        const s = c.createBufferSource(), f = c.createBiquadFilter(), v = c.createGain(), p = c.createStereoPanner(); s.buffer = b; f.type = 'bandpass'; f.frequency.value = 700 + 2600 * Math.random(); f.Q.value = .8; v.gain.value = .02 + .09 * Math.random() ** 3; p.pan.value = -.35 + .2 * Math.random();
+        s.connect(f); f.connect(v); v.connect(p); p.connect(g); s.start(c.currentTime + Math.random() * .3);
+      }
+    };
+    this.hearth = { g, clock: setInterval(() => { if (Math.random() < .6) snap(); }, 210) };
+  }
+  // What you have in your hands, if it makes a sound.
+  play(what) {
+    this.wake(); const c = this.ctx; if (!c) return 0;
+    const t0 = c.currentTime + .1;
+    if (what === 'drum') { [0, .42, .63, 1.05, 1.47, 1.68].forEach((d, k) => { const o = c.createOscillator(), g = c.createGain(), t = t0 + d, f = k % 3 ? 118 : 82; o.frequency.setValueAtTime(f * 1.7, t); o.frequency.exponentialRampToValueAtTime(f, t + .05); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(k % 3 ? .2 : .34, t + .004); g.gain.exponentialRampToValueAtTime(.0008, t + (k % 3 ? .28 : .5)); o.connect(g); g.connect(this.out); g.connect(this.air); o.start(t); o.stop(t + .6); }); return 2200; }
+    if (what !== 'flute') return 0;
+    let t = t0; const n = c.sampleRate * 2, nb = c.createBuffer(1, n, c.sampleRate), a = nb.getChannelData(0); for (let i = 0; i < n; i++) a[i] = Math.random() * 2 - 1;
+    for (const [st, len] of [[0, .5], [3, .32], [5, .75], [7, .3], [5, .3], [3, .45], [0, 1.1]]) { // a few notes, not a tune anyone knows
+      const f = 440 * 2 ** (st / 12), g = c.createGain(), vib = c.createOscillator(), depth = c.createGain(), air = c.createBufferSource(), band = c.createBiquadFilter(), hiss = c.createGain();
+      vib.frequency.value = 4.8; depth.gain.setValueAtTime(0, t); depth.gain.linearRampToValueAtTime(f * .007, t + len); vib.connect(depth);
+      for (const [m, v] of [[1, .15], [2, .034], [3, .012]]) { const o = c.createOscillator(), q = c.createGain(); o.frequency.setValueAtTime(f * m * .985, t); o.frequency.linearRampToValueAtTime(f * m, t + .06); depth.connect(o.frequency); q.gain.value = v; o.connect(q); q.connect(g); o.start(t); o.stop(t + len + .1); }
+      air.buffer = nb; band.type = 'bandpass'; band.frequency.value = f * 2; band.Q.value = 3; hiss.gain.value = .035; air.connect(band); band.connect(hiss); hiss.connect(g); air.start(t, Math.random()); air.stop(t + len + .1);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1, t + .07); g.gain.setValueAtTime(.85, t + len * .75); g.gain.linearRampToValueAtTime(0, t + len + .08); g.connect(this.out); g.connect(this.air); vib.start(t); vib.stop(t + len + .1); t += len;
+    }
+    return (t - t0) * 1000;
+  }
   mute(m) { this.on = !m; if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : 1, this.ctx.currentTime, .06); }
   hush() { this.token++; if (this.playing) for (const s of this.playing) { try { s.stop(); } catch { /* already over */ } } this.playing = []; }
 

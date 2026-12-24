@@ -80,6 +80,9 @@ export class River {
       }
       if (v.ended >= 0 && v.ended <= past) { g.strokeStyle = 'rgba(236,244,240,.8)'; g.lineWidth = 1.3; const x = this.X(v.ended) + 3; g.beginPath(); g.moveTo(x, y0 - 3.5); g.lineTo(x, y0 + 3.5); g.stroke(); }
     }
+    if (i.visit && i.visit.came <= past) { // somebody from outside
+      const xv = this.X(i.visit.came), yv = this.lane.get(i.visit.v.id); g.strokeStyle = '#ffe9d6'; g.lineWidth = 1.6; g.beginPath(); g.arc(xv, yv, 6, 0, 7); g.stroke(); g.fillStyle = '#ffe9d6'; g.beginPath(); g.arc(xv, yv, 2.2, 0, 7); g.fill();
+    }
     // what has not happened yet
     const xp = this.X(past);
     if (past < this.end) { g.fillStyle = 'rgba(220,236,230,.05)'; g.fillRect(xp, 4, this.w - this.x1 - xp, this.h - 24); }

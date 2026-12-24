@@ -202,7 +202,7 @@ export class History {
     let skip = k % 5;
     for (let j = lo; j >= 0 && j > lo - 700; j--) {
       const p = all[j];
-      if (p.home === v.id && (p.died < 0 || p.died > t) && skip-- <= 0) return { id: p.id, age: t - p.born };
+      if (p.home === v.id && !p.guest && (p.died < 0 || p.died > t) && skip-- <= 0) return { id: p.id, age: t - p.born };
     }
     return { id: v.id * 31 + k, age: 35 };
   }
