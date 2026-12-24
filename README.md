@@ -1,6 +1,6 @@
 # Isogloss
 
-An island in your browser where language grows from nothing.
+An island in your browser where language grows from nothing. **[Visit the island](https://nullcoderexception.github.io/merry-christmas-claude/)**
 
 ![An island painted in three colours, one for each unrelated word its villages use for "star"](docs/star.jpg)
 
