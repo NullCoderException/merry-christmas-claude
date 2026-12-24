@@ -31,3 +31,16 @@ test('the same person says the same thing the same way', () => {
   const v = makeVoice({ id: 12, age: 40 });
   assert.deepEqual(synth(parse('m a t a'), { voice: v }), synth(parse('m a t a'), { voice: v }));
 });
+test('voices come out about as loud as each other, however much they hiss', () => {
+  const loud = (w) => { const s = synth(parse(w), { voice: makeVoice({ id: 5, age: 30 }) }), r = []; for (let i = 0; i + 441 <= s.length; i += 441) r.push(Math.sqrt(s.slice(i, i + 441).reduce((a, x) => a + x * x, 0) / 441)); return r.sort((a, b) => b - a)[Math.floor(r.length * .15)]; };
+  const all = ['m a m a', 's a s a', 'ʃ i ʃ i', 'k u t o', 'l a r e'].map(loud);
+  assert.ok(Math.max(...all) / Math.min(...all) < 1.6, all.map((x) => x.toFixed(2)).join(' '));
+});
+test('the voice comes down over a saying', () => {
+  const v = { ...makeVoice(null), f0: 120, rough: 0, shake: 0, breath: 0 };
+  const hz = (tone) => { // autocorrelation over the middle of a long vowel
+    const s = synth(parse('aː'), { voice: v, tone }), x = s.slice(Math.floor(s.length * .35), Math.floor(s.length * .35) + 1600);
+    let best = 0, at = 0; for (let k = 120; k < 300; k++) { let c = 0; for (let i = 0; i + 300 < x.length; i++) c += x[i] * x[i + k]; if (c > best) { best = c; at = k; } } return RATE / at;
+  };
+  assert.ok(hz({ from: 1.14, to: 1.06, fall: 0 }) > hz({ from: .92, to: .84, fall: 1.5 }) * 1.1);
+});

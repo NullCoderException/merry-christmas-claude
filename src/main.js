@@ -14,7 +14,7 @@ const $ = (id) => document.getElementById(id);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 const app = {
-  t: 0, playing: false, pace: 1, focus: -1, view: ['island'], trail: [], seen: 0, begun: false, eventAt: 0, sayClock: 0, walkClock: 0,
+  t: 0, playing: false, pace: 1, focus: -1, view: ['island'], trail: [], seen: 0, begun: false, eventAt: 0, sayClock: 0, walkClock: 0, voiceClock: 0,
 };
 window.isogloss = app; // for the curious, in the console
 
@@ -113,7 +113,7 @@ function mapView() {
 // People talking. These are real exchanges from the simulation, not decoration.
 function chatter(dt) {
   const i = app.island, s = i.said, y = Math.max(1, Math.floor(app.t) + (app.t < 1 ? 1 : 0));
-  app.sayClock -= dt;
+  app.sayClock -= dt; app.voiceClock -= dt;
   if (app.sayClock > 0 || y > i.past) return;
   app.sayClock = app.t < 6 ? .75 : app.t < 40 ? 1 : app.focus >= 0 ? 4 : 1.5;
   let lo = 0, hi = s.length / 8;
@@ -128,9 +128,12 @@ function chatter(dt) {
   const word = spell(i.forms.get(form)), meant = gloss(c);
   const sub = ok === 2 ? `a new word: ${meant}` : ok ? meant : app.t < 40 ? `${meant}? not understood` : meant;
   map.say(V, word, sub, ok === 2 ? '#ffd0a8' : ok ? '#ffffff' : '#c3d2ce');
-  if (app.t < 14 || Math.random() < .3) {
-    const p = i.people[who];
-    if (!ear.playing || app.quietUntil === undefined || performance.now() > app.quietUntil) ear.say([{ segs: i.forms.get(form), stress: V.stress, who: { id: who, age: y - p.born } }], { soft: .42, over: true });
+  // More is said than you can make out. Leave some air between voices.
+  if (app.voiceClock <= 0 && (app.t < 14 || Math.random() < .5)) {
+    app.voiceClock = 1.1 + Math.random() * 1.9;
+    const p = i.people[who], at = map.place(V);
+    at.pan = Math.max(-.8, Math.min(.8, at.pan + (who * 37 % 21 - 10) / 25)); // not all standing on the same spot
+    if (!ear.playing || app.quietUntil === undefined || performance.now() > app.quietUntil) ear.say([{ segs: i.forms.get(form), stress: V.stress, who: { id: who, age: y - p.born }, at }], { soft: .6, over: true });
   }
 }
 
@@ -243,21 +246,21 @@ document.addEventListener('click', (e) => {
   if (d.leave) { $('intro').hidden = false; requestAnimationFrame(() => $('intro').classList.remove('gone')); app.playing = false; app.begun = false; document.body.classList.add('before'); $('sheet').classList.add('shut'); ear.hush(); layout(); label(); return; }
   if (d.hearlife) {
     const l = +d.hearlife, life = app.h.life(l, Math.max(app.t, i.lexemes[l].year)), items = [], ks = [];
-    life.forEach((m, k) => { if (m.kind !== 'meaning' && m.kind !== 'also' && (!items.length || m.form !== items[items.length - 1].form)) { items.push({ form: m.form, segs: i.forms.get(m.form), stress: m.v.stress, who: voiceOf(m.v, m.y, k), gap: .42 }); ks.push(k); } });
-    app.quietUntil = performance.now() + items.length * 1300; app.reading = true;
+    life.forEach((m, k) => { if (m.kind !== 'meaning' && m.kind !== 'also' && (!items.length || m.form !== items[items.length - 1].form)) { items.push({ form: m.form, segs: i.forms.get(m.form), stress: m.v.stress, who: voiceOf(m.v, m.y, k), gap: .65 }); ks.push(k); } });
+    app.quietUntil = performance.now() + items.length * 1500; app.reading = true;
     const mark = (k) => { document.querySelectorAll('#life li').forEach((li) => { const on = +li.dataset.k === k; li.classList.toggle('now', on); if (on) li.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' }); }); };
     return ear.say(items, { step: (n) => mark(ks[n]), done: () => { mark(-1); app.reading = false; } });
   }
   if (d.tour) {
     const c = +d.tour, vs = app.h.villages(app.t).map((v) => ({ v, l: app.h.usual(v, c, app.t) })).filter((x) => x.l);
-    app.quietUntil = performance.now() + vs.length * 1200;
+    app.quietUntil = performance.now() + vs.length * 1300;
     const t = app.t;
-    return ear.say(vs.map(({ v, l }, k) => ({ segs: app.h.segs(l, t), stress: v.stress, who: voiceOf(v, t, k), gap: .4 })), { step: (n) => map.say(vs[n].v, app.h.word(vs[n].l, t), '', '#ffb79c', true) });
+    return ear.say(vs.map(({ v, l }, k) => ({ segs: app.h.segs(l, t), stress: v.stress, who: voiceOf(v, t, k), at: map.place(v), gap: .5 })), { step: (n) => map.say(vs[n].v, app.h.word(vs[n].l, t), '', '#ffb79c', true) });
   }
   if (d.saying) {
     const pr = i.proverbs[+d.saying], t = +d.t, v = i.villages[pr.v], who = voiceOf(v, t, pr.id);
     app.quietUntil = performance.now() + 4000;
-    return ear.say(sheet.p.order(pr).map((k) => ({ segs: app.h.segs(pr.ls[k], t), stress: v.stress, who, gap: .05 })));
+    return ear.say(sheet.p.order(pr).map((k) => ({ segs: app.h.segs(pr.ls[k], t), stress: v.stress, who })), { phrase: true });
   }
 });
 

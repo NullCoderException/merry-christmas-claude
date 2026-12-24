@@ -41,7 +41,7 @@ On the island called `quiet-heron-417`, somebody in the year 104 said "Peace is 
 
 **Company.** Villages split when they are full. Neighbours visit along the easiest road, and carry words and accents with them. Borrowed words are bent to fit local mouths. When somebody dies, a village may stop using the words that sound like their name.
 
-**Voice.** Speech is made from scratch by a small formant synthesiser: a buzz, some hiss, and a set of moving resonances. No recordings are used.
+**Voice.** Speech is made from scratch by a small formant synthesiser: a buzz, some hiss, and a set of moving resonances. No recordings are used. A saying is spoken in one breath, with the voice stepping down to rest at its end. Voices come from where their village is on the screen, and the sea is filtered noise following two long lists of waves that never line up the same way twice in a sitting.
 
 ### What is made, and what grows
 

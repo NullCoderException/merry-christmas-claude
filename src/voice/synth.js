@@ -30,7 +30,7 @@ const BURST = { lab: [[900, 1600, .4]], alv: [[4300, 2400, .8]], vel: [[1700, 38
 const NASAL = { m: [270, 1050, 2150], n: [270, 1450, 2550], ɲ: [270, 2050, 2800], ŋ: [270, 1250, 2300] };
 const SONOR = { l: [350, 1250, 2750], r: [400, 1350, 2250], w: [300, 680, 2250], j: [270, 2250, 3000] };
 
-const HISS_GAIN = 1;
+const HISS_GAIN = .8;
 
 export function makeVoice(person) {
   // Everyone on the island has a throat of their own, fixed by who they are.
@@ -40,7 +40,8 @@ export function makeVoice(person) {
   let f0 = low ? 105 + 35 * h(2) : 180 + 50 * h(2), tract = low ? 1 + .05 * h(3) : 1.13 + .07 * h(3);
   if (age < 15) { const k = (15 - Math.max(3, age)) / 12; f0 += (285 - f0) * k; tract += (1.34 - tract) * k; }
   const old = Math.max(0, Math.min(1, (age - 55) / 25));
-  return { f0, tract, rough: .008 + .03 * old + .008 * h(4), breath: .02 + .05 * old + .03 * h(5), pace: 1 + .22 * old + .1 * (h(6) - .5), shake: old * .025, seed: (h(7) * 1e9) | 0 };
+  return { f0, tract, rough: .008 + .03 * old + .008 * h(4), breath: .02 + .05 * old + .03 * h(5), pace: 1 + .22 * old + .1 * (h(6) - .5), shake: old * .025,
+    soft: .44 + .16 * h(8) - .06 * old, seed: (h(7) * 1e9) | 0 };
 }
 
 // phonemes -> a list of phones with durations in ms
@@ -71,8 +72,11 @@ function plan(segs, stress, pace) {
   return out;
 }
 
-export function synth(segs, { stress = 'penult', voice = makeVoice(null), rise = false } = {}) {
-  const phones = plan(segs, stress, voice.pace), T = voice.tract;
+// tone places a word inside a longer breath: where the voice starts and ends up,
+// how far it falls at the close, and how much the word is drawn out.
+export function synth(segs, { stress = 'penult', voice = makeVoice(null), rise = false, tone = null } = {}) {
+  const { from = 1, to = 1, fall = 1, slow = 1 } = tone || {};
+  const phones = plan(segs, stress, voice.pace * slow), T = voice.tract;
   const lead = 25, tail = 90;
   let t = lead;
   for (const p of phones) { p.t0 = t; t += p.d; p.t1 = t; }
@@ -159,9 +163,9 @@ export function synth(segs, { stress = 'penult', voice = makeVoice(null), rise =
   const sp = phones.find((p) => p.stressed) || phones[0], peak = (sp.t0 + sp.t1) / 2;
   const pitch = (m) => {
     const x = (m - lead) / (t - lead), d = (m - peak) / 110;
-    let y = 1.06 - .16 * x + .2 * Math.exp(-d * d);
-    y += rise ? .3 * S((x - .55) / .45) : -.13 * S((x - .7) / .3);
-    return y;
+    let y = 1.06 - (tone ? .06 : .16) * x + .2 * Math.exp(-d * d);
+    y += rise ? .3 * S((x - .55) / .45) : -.13 * fall * S((x - .7) / .3);
+    return y * (from + (to - from) * Math.max(0, Math.min(1, x)));
   };
 
   // --- the instrument itself ---
@@ -180,7 +184,7 @@ export function synth(segs, { stress = 'penult', voice = makeVoice(null), rise =
   tune(cas[3], 3500 * T, 220); tune(cas[4], 4500 * T, 300);
   tune(np, 270, 100);
   const hp1 = { x: 0, y: 0 };
-  let flutter = 0;
+  let flutter = 0, drift = 0;
   for (let f = 0; f < frames; f++) {
     const m = ms(f), n = nz[f];
     tune(cas[0], trackF[0][f], 62 + 90 * n + (ah[f] > 0 ? 130 : 0));
@@ -193,7 +197,9 @@ export function synth(segs, { stress = 'penult', voice = makeVoice(null), rise =
     if (hiss[0].a[f]) tuneBand(h1, hiss[0].f[f], hiss[0].b[f]);
     if (hiss[1].a[f]) tuneBand(h2, hiss[1].f[f], hiss[1].b[f]);
     flutter = flutter * .9 + rnd() * .1;
-    const f0 = voice.f0 * pitch(m) * (1 + voice.shake * Math.sin(m * .034) + flutter * .02) * (1 - .4 * fz[f]);
+    drift = drift * .985 + rnd() * .0035; // nobody holds a note perfectly still
+    const f0 = voice.f0 * pitch(m) * (1 + drift + voice.shake * Math.sin(m * .034) + flutter * .02) * (1 - .4 * fz[f]);
+    const dark = Math.min(.9, voice.soft * (.8 + .3 * Math.min(1, av[f])));  // a gentle voice is a duller one
     const V = av[f] * (1 - .55 * fz[f]), A = ah[f], a1 = hiss[0].a[f], a2 = hiss[1].a[f];
     for (let i = 0; i < FRAME; i++) {
       const u = i / FRAME, vv = pv + (V - pv) * u, aa = pa + (A - pa) * u, h1a = ph1 + (a1 - ph1) * Math.min(1, u * 2), h2a = ph2 + (a2 - ph2) * Math.min(1, u * 2);
@@ -203,7 +209,7 @@ export function synth(segs, { stress = 'penult', voice = makeVoice(null), rise =
       const oq = .62;
       let gl = 0;
       if (phase < oq) { const x = phase / oq; gl = (2 * x - 3 * x * x) * shim; }
-      tilt += (gl - tilt) * .94;
+      tilt += (gl - tilt) * dark;
       const w = rnd();
       let s = tilt * vv + w * (aa * .32 + vv * voice.breath * (phase < oq ? 1 : .3));
       // nose
@@ -219,9 +225,13 @@ export function synth(segs, { stress = 'penult', voice = makeVoice(null), rise =
     }
     pv = V; pa = A; ph1 = a1; ph2 = a2;
   }
+  // Level by how loud it sounds, not by its sharpest hiss, so that voices match.
+  const W = 441, loud = [];
   let max = 0;
-  for (let i = 0; i < N; i++) { const a = Math.abs(out[i]); if (a > max) max = a; }
-  if (max > 0) for (let i = 0; i < N; i++) out[i] *= .8 / max;
+  for (let i = 0; i + W <= N; i += W) { let e = 0; for (let j = i; j < i + W; j++) { e += out[j] * out[j]; const a = Math.abs(out[j]); if (a > max) max = a; } loud.push(Math.sqrt(e / W)); }
+  loud.sort((a, b) => a - b);
+  const top = loud[Math.floor(loud.length * .85)] || 0;
+  if (max > 0) { const k = Math.min(.8 / max, top > 0 ? .32 / top : Infinity); for (let i = 0; i < N; i++) out[i] = Math.max(-.8, Math.min(.8, out[i] * k)); }
   return out;
 }
 
