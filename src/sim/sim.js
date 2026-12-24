@@ -10,6 +10,7 @@
 
 import { Rng } from './rng.js';
 import { makeWorld } from './world.js';
+import { Grammar } from './grammar.js';
 import { CONCEPTS, CI, CORE, N, INVENTIONS } from './concepts.js';
 import {
   SEG, ID, Forms, parse, isV, syllables, sayable, stressIndex, formDistance, applyRule, RULES, ruleTouches, nuclei,
@@ -44,7 +45,7 @@ export { SHAPES };
 export class Island {
   constructor(seed, options = {}) {
     this.seed = seed;
-    this.opt = { contact: 1, soundChange: 1, learning: 1, innovation: 1, ...options };
+    this.opt = { contact: 1, soundChange: 1, learning: 1, innovation: 1, grammar: 1, ...options };
     this.rng = new Rng(seed + '/life');
     this.world = makeWorld(seed);
     this.year = 0;
@@ -68,6 +69,7 @@ export class Island {
     this.travel = this.world.costs();
     this.tech = new Map();
     this.scratch = new Float64Array(SEG.length);
+    this.grammar = this.opt.grammar ? new Grammar(this) : null;
     this.start();
   }
 
@@ -492,6 +494,7 @@ export class Island {
       v.pop.push(n);
       yield;
     }
+    if (this.grammar) for (const v of live) if (v.ended < 0) { this.grammar.year(v); yield; }
     const now = this.villages.filter((v) => v.ended < 0);
     if (this.opt.contact) { this.contacts(now); yield; }
     if (this.opt.soundChange) for (const v of now) this.soundChange(v);
@@ -547,7 +550,7 @@ export class Island {
         }
       }
     }
-    p.lex = p.wt = null;
+    p.lex = p.wt = p.gram = null;
     p.palette = null;
   }
 
@@ -595,6 +598,7 @@ export class Island {
     a.people.splice(a.people.indexOf(p), 1);
     b.people.push(p);
     p.v = b.id;
+    if (this.grammar) this.grammar.move(p, b);
     p.bits = b.people[this.rng.int(b.people.length)].bits;
     for (let i = 0; i < N * K; i++) {
       if (p.wt[i] <= 0) continue;
@@ -710,13 +714,15 @@ export class Island {
     ch.done = this.year;
     ch.had = new Set();
     for (let i = 0; i < SEG.length; i++) if (v.counts[i] > 0) ch.had.add(i);
+    const stress = v.stress, marked = this.grammar && this.grammar.before(v, rule);
     for (const l of v.lexemes) {
-      const s = this.segs(l), o = applyRule(rule, s, v.stress);
+      const s = this.segs(l), o = applyRule(rule, s, stress);
       if (o !== s && this.setForm(v, l, o, id)) {
         ch.hit++;
         if (!ch.eg || this.lexemes[ch.eg].quiet) ch.eg = l;
       }
     }
+    if (this.grammar) this.grammar.after(v, rule, marked, id);
     v.done.push(id);
     if (v.stress === 'penult' && /loss of final short/.test(rule.name)) v.stress = 'final';
     else if (v.stress === 'final' && this.rng.chance(.12)) v.stress = 'penult';
@@ -973,6 +979,7 @@ export class Island {
       p.v = u.id;
       for (let i = 0; i < N * K; i++) if (p.wt[i] > .05) { if (this.lexV[p.lex[i]] === v.id) p.lex[i] = carry(p.lex[i]); } else p.wt[i] = 0;
     }
+    if (this.grammar) this.grammar.split(v, u, group);
     for (const pr of v.names) if (pr.alive && rng.chance(.7)) {
       const q = { ...pr, id: this.proverbs.length, v: u.id, from: pr.id, since: this.year, ls: pr.ls.map(carry) };
       for (const l of q.ls) this.lexemes[l].keep = true;
