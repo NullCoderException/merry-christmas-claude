@@ -6,7 +6,7 @@ import { q, num, list } from './prose.js';
 
 const CORES = new Set(CORE);
 
-export function find(h, p, t) {
+export function find(h, p, t, ends = null) {
   const out = [], i = h.i, live = h.villages(t);
   const add = (kind, weight, title, text, go) => out.push({ kind, weight, title, text, go });
 
@@ -24,6 +24,8 @@ export function find(h, p, t) {
       if (now && now !== e.l && e.y < t - 15) add('taboo', 7, 'A word given up', `When ${p.person(e.p)} died in ${e.y}, ${p.village(v, t)} stopped saying ${p.word(e.l, e.y)} ${q(e.c)}, because it was in the name. They say ${p.word(now, t)} now.`, { w: now });
     }
   }
+
+  if (ends) ends.tales(t, add);
 
   const everywhere = new Map(), byForm = new Map();
   for (const v of live) {

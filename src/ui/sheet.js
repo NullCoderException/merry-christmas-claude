@@ -5,6 +5,8 @@ import { SEG, RULES, applyRule, spell } from '../sim/phonology.js';
 import { cap, gloss } from '../history.js';
 import { Prose, q, num, plural, list } from '../prose.js';
 import { find } from '../stories.js';
+import { EndingPages, needName } from '../endings.js';
+import { NEEDS } from '../sim/grammar.js';
 import { tint, rgb } from './color.js';
 
 const SPEAKER = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4.5v-15L8 9zM16 8.2a5 5 0 0 1 0 7.6l-1-1.3a3.3 3.3 0 0 0 0-5zM18.6 5.6a8.6 8.6 0 0 1 0 12.8l-1.1-1.3a6.8 6.8 0 0 0 0-10.2z"/></svg>';
@@ -27,7 +29,7 @@ const GROUPS = [
 
 export class Sheet {
   constructor(app) { this.app = app; }
-  setWorld(h) { this.h = h; this.p = new Prose(h); }
+  setWorld(h) { this.h = h; this.p = new Prose(h); this.ends = new EndingPages(h, this.p); }
 
   // Families of words for c across the island, in the order they first appeared.
   families(c, t) {
@@ -43,10 +45,10 @@ export class Sheet {
 
   render(view, t) {
     const [kind, id, id2] = view;
-    return ({ island: () => this.island(t), ask: () => this.ask(t), concept: () => this.concept(id, t), word: () => this.word(id, t), village: () => this.village(id, t), person: () => this.person(id, t), compare: () => this.compare(id, id2, t), about: () => this.about(t), guess: () => this.guess(id, t, id2), stories: () => this.stories(t) })[kind]();
+    return ({ island: () => this.island(t), ask: () => this.ask(t), concept: () => this.concept(id, t), word: () => this.word(id, t), village: () => this.village(id, t), person: () => this.person(id, t), compare: () => this.compare(id, id2, t), about: () => this.about(t), guess: () => this.guess(id, t, id2), stories: () => this.stories(t), marker: () => this.ends.marker(this.h.i.villages[id], id2, t), need: () => this.ends.need(id, t) })[kind]();
   }
   title(view) {
-    return { island: 'The island', ask: 'Ask for a word', concept: 'On the map', word: 'The life of a word', village: 'A village', person: 'A person', compare: 'Side by side', about: 'About', guess: 'A question of ancestors', stories: 'Small things found' }[view[0]];
+    return { island: 'The island', ask: 'Ask for a word', concept: 'On the map', word: 'The life of a word', village: 'A village', person: 'A person', compare: 'Side by side', about: 'About', guess: 'A question of ancestors', stories: 'Small things found', marker: 'The life of an ending', need: 'On the map' }[view[0]];
   }
 
   island(t) {
@@ -110,7 +112,7 @@ ${done ? `<p style="margin-top:16px">${p.origin(z.root, z.t)}</p>${x.c !== z.c ?
   }
   found(t) {
     const k = Math.floor(t / 10);
-    if (this.foundAt !== k) { this.foundAt = k; this.foundList = t > 90 ? find(this.h, this.p, Math.floor(t)) : []; }
+    if (this.foundAt !== k) { this.foundAt = k; this.foundList = t > 90 ? find(this.h, this.p, Math.floor(t), this.ends) : []; }
     return this.foundList;
   }
   tale(x) { return `<div class="tale"><b>${x.title}</b>${x.text}</div>`; }
@@ -120,7 +122,7 @@ ${done ? `<p style="margin-top:16px">${p.origin(z.root, z.t)}</p>${x.c !== z.c ?
     const { h } = this, live = h.villages(t), has = (c) => live.some((v) => h.usual(v, c, t));
     return `<input id="hunt" placeholder="heron, grief, mother…" autocomplete="off" aria-label="Find an idea">
 <p class="small soft">Choose an idea to see how every village says it. Paler ones have no word yet.</p>
-${GROUPS.map(([g, cs]) => `<section><h2>${g}</h2><div class="pick">${cs.map((c) => `<a data-c="${c}" class="${has(c) ? '' : 'none'}">${gloss(c)}</a>`).join('')}</div></section>`).join('')}`;
+${GROUPS.map(([g, cs]) => `<section><h2>${g}</h2><div class="pick">${cs.map((c) => `<a data-c="${c}" class="${has(c) ? '' : 'none'}">${gloss(c)}</a>`).join('')}</div></section>`).join('')}${h.i.grammar ? `<section><h2>Building on a word</h2><div class="pick">${NEEDS.map((n) => `<a data-need="${n.i}">${needName(n.i)}</a>`).join('')}</div></section>` : ''}`;
   }
 
   concept(c, t) {
@@ -193,6 +195,7 @@ ${GROUPS.map(([g, cs]) => `<section><h2>${g}</h2><div class="pick">${cs.map((c) 
       const now = p.nowHeard(pr, at), o = p.order(pr), src = i.proverbs[pr.origin];
       return `<div class="tale"><span class="saying">${cap(o.map((k) => h.word(pr.ls[k], at)).join(' '))}</span><button class="say" data-saying="${pr.id}" data-t="${at}" aria-label="Hear it">${SPEAKER}</button><br>“${p.english(pr)}” <span class="small soft">${p.person(src.by)}, ${src.year}${src.after ? `, after the ${({ famine: 'famine', surge: 'great wave', sickness: 'sickness', mountain: 'mountain fell' })[src.after]}` : ''}.</span>${now ? `<br><span class="small">${now.lost ? 'Some of its words have left the language. What people hear now is' : 'But the words have shifted, and what people hear now is'} “${now.text}”</span>` : ''}</div>`;
     }).join('')}`;
+    s += this.ends.village(v, at);
     const others = h.villages(at).filter((u) => u !== v).map((u) => ({ u, d: h.apart(v, u, at) })).sort((a, b) => a.d - b.d);
     if (others.length) s += `<h2>Who they can talk to</h2><ul class="rows">${others.slice(0, 8).map(({ u, d }) => `<li><span style="width:42%">${p.village(u, at)}</span><span class="grow"><i class="bar" style="width:${Math.max(3, Math.round((1 - d) * 100))}%"></i></span><a class="small" data-compare="${v.id},${u.id}">compare</a></li>`).join('')}</ul><p class="small soft" style="margin-top:8px">Longer bars, more alike in everyday words.</p>`;
     const ch = h.changes(v, at);
@@ -252,8 +255,9 @@ ${GROUPS.map(([g, cs]) => `<section><h2>${g}</h2><div class="pick">${cs.map((c) 
 <p>Each person has a private store of words: for every idea, up to four, and how much they trust each one. They talk in pairs. If the listener picks out what was meant, both trust the word a little more and its rivals a little less. If not, the speaker points, and the listener learns something, not always the right thing.</p>
 <p>Nobody decides what a word will become. Children pick up accents from whoever they talk to, and when a new way of saying a sound has won over a village, every word with that sound changes at once. That regularity is what lets real linguists rebuild languages nobody wrote down.</p>
 <p>Meanings slide when someone misreads what is being pointed at, or is stuck for a word and stretches one nearby.</p>
+<p>Some things need saying again and again: that there are several, that it is over. People press an ordinary word into service for it. As the sounds of the language change it wears down, until it can’t stand alone, and then it is an ending. After that, sounds change inside the joined word as they do in any other, and leave irregular words behind.</p>
 <h2>What I put in by hand</h2>
-<p>The list of ${N} things to talk about, which ideas sit close to each other, about eighty kinds of sound change and how often each tends to happen, the frames for sayings, and the word order, which is drawn by lot at the landing. The words, their histories and the languages were not written by anyone.</p>
+<p>The list of ${N} things to talk about, which ideas sit close to each other, about eighty kinds of sound change and how often each tends to happen, the six small things a language might want an ending for and which words might be tried, the point at which a worn word counts as an ending, the frames for sayings, and the word order, which is drawn by lot at the landing. The words, their histories and the languages were not written by anyone.</p>
 <h2>Isogloss</h2>
 <p>A line on a map with one way of saying something on one side, and another on the other. Ask for a word and you will see some.</p>`;
   }

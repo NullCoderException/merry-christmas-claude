@@ -41,6 +41,8 @@ On the island called `quiet-heron-417`, somebody in the year 104 said "Peace is 
 
 **Company.** Villages split when they are full. Neighbours visit along the easiest road, and carry words and accents with them. Borrowed words are bent to fit local mouths. When somebody dies, a village may stop using the words that sound like their name.
 
+**Endings.** Six things need saying again and again: more than one, at a place, belonging to someone, over and done, still to come, not so. People press an ordinary word into service, such as *old* for things that are over. As the village's sounds change, the helper wears down. When it is too slight to stand alone it becomes part of the word beside it, and later sound changes run through the two together. That is where irregular words come from. Endings can also wear away to nothing, and then a new helper has to be found.
+
 **Voice.** Speech is made from scratch by a small formant synthesiser: a buzz, some hiss, and a set of moving resonances. No recordings are used. A saying is spoken in one breath, with the voice stepping down to rest at its end. Voices come from where their village is on the screen, and the sea is filtered noise following two long lists of waves that never line up the same way twice in a sitting.
 
 ### What is made, and what grows
@@ -49,11 +51,13 @@ On the island called `quiet-heron-417`, somebody in the year 104 said "Peace is 
 | --- | --- |
 | The list of concepts, and which are near each other | Every word, and who first said it |
 | The kinds of sound change that can happen | Which ones happen, where, in what order |
+| Six things an ending could be for, and which words might be tried | Which helper wins, what it becomes, and which words end up irregular |
+| When a worn helper counts as an ending: short, and either unsayable alone or no longer like the word it came from | Whether and when that happens |
 | How likely people are to mishear, borrow, move or coin | Which words win, and what they come to mean |
 | A few cries and noises that early words can imitate | Dialects, languages, family trees |
 | The English shapes of the sayings, and all the English prose | False friends, twin words, sayings that slip |
 
-There is very little grammar: word order, and whether a describing word comes first. A language here is a vocabulary with a sound system, which is much less than a real one.
+Beyond these endings there is very little grammar: word order, and whether a describing word comes first. That is much less than a real language.
 
 ## Does it really happen?
 
@@ -69,6 +73,23 @@ It would be easy to make something that only looks like language change. `npm ru
 
 The last two rows are the interesting ones. Left alone, villages keep their family tree in their words, and you can read it back. Let them visit each other and the tree blurs, because words and accents also spread sideways to whoever lives nearby. Linguists have argued since the 1870s about whether languages branch like trees or spread like waves. I didn't set out to put that argument in, but it is there.
 
+### Do endings grow by themselves?
+
+`npm run evidence:endings` asks the same of grammar, again on six islands for 1,000 years.
+
+| | Endings per village, out of six |
+| --- | --- |
+| As it is | 1.5 |
+| Helper words always said with care | 1.7 |
+| No sound change | 0.8 |
+| Neither | 0.2 |
+
+I expected careless speech to be what wears a helper word down. Here it makes no clear difference, because listeners who don't catch a slurred word ask again. The ordinary sound changes do most of the work, and they are also the only source of irregular words: about 34 per village with them, none without. The few endings in the last row come from my definition, which lets a short helper count once the word it came from has been forgotten.
+
+That frequent words stay irregular longest is something I put in: children who rarely hear an odd form regularise it. The irregular forms themselves were not written.
+
+### How far to trust this
+
 Six islands is a small sample, the thresholds are mine, and "4.7 languages" depends on where I drew the line between a dialect and a language. Real linguists have that problem too.
 
 ## Where things are
@@ -76,10 +97,10 @@ Six islands is a small sample, the thresholds are mine, and "4.7 languages" depe
 | | |
 | --- | --- |
 | `src/sim` | The world, the people, the sounds. Runs without a browser. |
-| `src/history.js`, `src/stories.js`, `src/prose.js` | Asking what happened, finding the small things, saying it in English |
+| `src/history.js`, `src/endings.js`, `src/stories.js`, `src/prose.js` | Asking what happened, finding the small things, saying it in English |
 | `src/voice` | The synthesiser |
 | `src/ui`, `src/main.js` | The painted island, the timeline, the pages |
-| `tools/evidence.js` | The measurements above |
+| `tools/evidence.js`, `tools/evidence-endings.js` | The measurements above |
 | `test` | `npm test` |
 
 The simulation uses only a seeded random generator and basic arithmetic, so an island should come out the same in every browser. I have only checked it in Chromium and Node, which share an engine.

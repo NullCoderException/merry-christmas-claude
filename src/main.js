@@ -1,6 +1,7 @@
 import { Island, END } from './sim/sim.js';
 import { randomSeedName, cleanSeed } from './sim/rng.js';
 import { CONCEPTS, CI, N } from './sim/concepts.js';
+import { needName } from './endings.js';
 import { spell } from './sim/phonology.js';
 import { History, gloss } from './history.js';
 import { num } from './prose.js';
@@ -39,7 +40,7 @@ async function settle(seed, year = 0) {
   const painted = await paintTerrain(island.world);
   if (mine !== app.arrival) return;
   const h = new History(island);
-  Object.assign(app, { island, h, t: 0, focus: -1, view: ['island'], trail: [], eventAt: 0, saidAt: 0, seed, want: year });
+  Object.assign(app, { island, h, t: 0, focus: -1, view: ['island'], trail: [], eventAt: 0, endingAt: 0, saidAt: 0, seed, want: year });
   sheet.setWorld(h); sheet.foundAt = -1;
   map.setWorld(island, h, painted);
   river.setWorld(island, h);
@@ -68,6 +69,9 @@ function skipTo(t) {
   const e = app.island.events;
   app.eventAt = 0;
   while (app.eventAt < e.length && e[app.eventAt].y <= t) app.eventAt++;
+  const g = app.island.grammar ? app.island.grammar.events : [];
+  app.endingAt = 0;
+  while (app.endingAt < g.length && g[app.endingAt].y <= t) app.endingAt++;
   $('caption').classList.remove('on');
 }
 
@@ -93,13 +97,19 @@ function frame(now) {
   map.draw(still ? dt * .3 : dt, app.t, mapView());
   river.draw(dt, app.t, app.view[0] === 'village' ? i.villages[app.view[1]] : null);
 }
-const gap = () => (app.view[0] === 'island' ? (app.t < 12 ? 1 : app.t < 60 ? 3 : 10) : app.view[0] === 'concept' ? 5 : 25);
+const gap = () => (app.view[0] === 'island' ? (app.t < 12 ? 1 : app.t < 60 ? 3 : 10) : app.view[0] === 'concept' || app.view[0] === 'need' ? 5 : 25);
 
 // --- what the map shows -----------------------------------------------------
 
 function mapView() {
   const { h, t, focus } = app;
   const selected = app.view[0] === 'village' ? app.island.villages[app.view[1]] : null;
+  if (app.view[0] === 'need') {
+    const f = app.view[1], E = sheet.ends.e, roots = [...new Set(h.villages(t).map((v) => E.way(v, f, t)?.x.root).filter(Boolean))].sort((a, b) => a - b);
+    // one colour for each source; if they all share one, for word against ending
+    const cls = (v) => { const w = E.way(v, f, t); return !w ? -1 : roots.length > 1 ? roots.indexOf(w.x.root) : w.bound ? 0 : 1; };
+    return { key: 'n' + f + '.' + roots.join('.'), classOf: cls, strength: .5, selected, label: (v) => { const w = E.way(v, f, t); return w ? { main: E.sign(w), sub: h.villageName(v, t), word: true, cls: cls(v) } : { main: h.villageName(v, t) || '·' }; } };
+  }
   if (focus >= 0) {
     if (app.famAt !== focus + ':' + Math.floor(app.island.past / 50)) { app.famAt = focus + ':' + Math.floor(app.island.past / 50); app.fam = sheet.families(focus, t); }
     const cls = (v) => { const l = h.usual(v, focus, t); return l ? app.fam.get(h.root(l)) ?? -1 : -1; };
@@ -151,8 +161,19 @@ function roads(dt) {
   if (b.c < 400) map.travel(a, b.b, i.travel.route(a.site, b.b.site), true);
 }
 
+// An ending is born, or dies. Rare enough to be worth a line.
+function endings() {
+  const g = app.island.grammar, { ends, p } = sheet;
+  while (g && app.endingAt < g.events.length && g.events[app.endingAt].y <= app.t) {
+    const x = g.events[app.endingAt++], m = g.markers[x.m], v = app.island.villages[x.v];
+    if (x.type === 'ending') { const x0 = ends.e.first(m), sign = ends.e.sign({ x: m, at: m.track.find((s) => s.how === 'joined'), bound: true }); const was = p.word(x0.src, x0.year), it = `<a class="w" data-marker="${v.id},${m.need}">${sign}</a>`; caption(sign.replace(/-/g, '') === app.h.word(x0.src, x0.year) ? `In ${p.village(v, x.y)}, ${was} has been forgotten as a word for ‘${gloss(x0.c)}’, and lives on only as ${it}, on the ${m.side === 'after' ? 'end' : 'front'} of others.` : `In ${p.village(v, x.y)}, what was once ${was} ‘${gloss(x0.c)}’ is only <a class="w" data-marker="${v.id},${m.need}">${sign}</a> now, on the ${m.side === 'after' ? 'end' : 'front'} of other words.`, 3.2); }
+    if (x.type === 'lost') caption(`In ${p.village(v, x.y)} the last sound of an old ending has gone. There is no way now to say ‘${needName(m.need)}’.`, 3.2);
+  }
+}
+
 // Things worth looking up for, said once and quietly.
 function happen() {
+  endings();
   const i = app.island, e = i.events, { p } = sheet, h = app.h;
   while (app.eventAt < e.length && e[app.eventAt].y <= app.t) {
     const x = e[app.eventAt++], v = x.v !== undefined ? i.villages[x.v] : null, at = Math.max(x.y, 1);
@@ -192,7 +213,8 @@ function open(view, { back = false } = {}) {
   if (app.trail.length > 60) app.trail.shift();
   app.view = view;
   if (view[0] === 'concept') app.focus = view[1];
-  if (view[0] === 'island') app.focus = -1;
+  if (view[0] === 'island' || view[0] === 'need') app.focus = -1;
+  if (view[0] === 'need') map.fit(false);
   if (view[0] === 'village' && !back) map.flyTo(app.island.villages[view[1]]);
   $('sheet').classList.remove('shut');
   layout(); refresh(true);
@@ -229,10 +251,17 @@ function sayWord(l, t, soft) {
 
 document.addEventListener('click', (e) => {
   if (!app.island) return;
-  const a = e.target.closest('[data-w],[data-v],[data-p],[data-c],[data-say],[data-go],[data-compare],[data-hearlife],[data-tour],[data-saying],[data-share],[data-leave],[data-guess],[data-option],[data-sayopt]');
+  const a = e.target.closest('[data-w],[data-v],[data-p],[data-c],[data-say],[data-go],[data-compare],[data-hearlife],[data-tour],[data-saying],[data-share],[data-leave],[data-guess],[data-option],[data-sayopt],[data-marker],[data-need],[data-sounds]');
   if (!a) return;
   const d = a.dataset, i = app.island;
   if (d.say) return sayWord(+d.say, +d.t);
+  if (d.sounds) {
+    const v = i.villages[+d.sv], who = voiceOf(v, Math.min(app.t, v.ended >= 0 ? v.ended - 1 : app.t), 1);
+    app.quietUntil = performance.now() + 2500;
+    return ear.say(d.sounds.split(',').map((s) => ({ segs: s.split('.').map(Number), stress: v.stress, who, at: map.place(v) })), { phrase: true });
+  }
+  if (d.marker) return open(['marker', ...d.marker.split(',').map(Number)]);
+  if (d.need) return open(['need', +d.need]);
   if (d.w) { sayWord(+d.w, Math.max(app.t, i.lexemes[+d.w].year)); return open(['word', +d.w]); }
   if (d.v) return open(['village', +d.v]);
   if (d.p) return open(['person', +d.p]);
