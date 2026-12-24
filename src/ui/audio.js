@@ -72,25 +72,38 @@ export class Ear {
     }
   }
   buffer(...sides) { const b = this.ctx.createBuffer(sides.length, sides[0].length, this.ctx.sampleRate); sides.forEach((a, k) => b.copyToChannel(a, k)); return b; }
+  // The sea and the fire draw back while somebody speaks or plays, and come up again in the pauses.
+  under() {
+    const now = this.ctx.currentTime; this.sea.gain.cancelScheduledValues(now); this.sea.gain.setTargetAtTime(.2, now, .2);
+    if (this.hearth) { const { near } = this.hearth; near.gain.cancelScheduledValues(now); near.gain.setTargetAtTime(.3, now, .18); }
+  }
+  back(at = this.ctx.currentTime) {
+    at = this.until = Math.max(at, this.until || 0); // a word can end while the flute is still going
+    this.sea.gain.cancelScheduledValues(at); this.sea.gain.setTargetAtTime(.42, at, 1.2);
+    if (this.hearth) { const { near } = this.hearth; near.gain.cancelScheduledValues(at); near.gain.setTargetAtTime(1, at, .9); }
+  }
   // A fire, a little to your left. Two loops of different lengths, so it doesn't come round again.
   fire(on) {
     const c = this.ctx; if (!c) return;
     if (!on) { if (this.hearth) { const { g, all } = this.hearth; g.gain.setTargetAtTime(0, c.currentTime, .8); for (const s of all) s.stop(c.currentTime + 6); this.hearth = null; } return; }
     if (this.hearth) return;
-    const g = c.createGain(), p = c.createStereoPanner(); g.gain.value = 0; g.gain.setTargetAtTime(.8, c.currentTime, 1.5); p.pan.value = -.25; p.connect(g); g.connect(this.out);
+    const g = c.createGain(), near = c.createGain(), p = c.createStereoPanner(); g.gain.value = 0; g.gain.setTargetAtTime(.8, c.currentTime, 1.5); p.pan.value = -.25; p.connect(near); near.connect(g); g.connect(this.out);
     this.wood = this.wood || [17, 23].map((secs) => this.buffer(...fire(c.sampleRate, secs)));
     const all = this.wood.map((b) => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; s.connect(p); s.start(0, Math.random() * b.duration); return s; });
-    this.hearth = { g, all };
+    this.hearth = { g, near, all };
   }
   // What you have in your hands, if it makes a sound.
   play(what) {
     this.wake(); const c = this.ctx, make = { drum, flute }[what]; if (!c || !make) return 0;
     const s = c.createBufferSource(), wet = c.createGain(); s.buffer = this.buffer(make(c.sampleRate)); wet.gain.value = .7;
     s.connect(this.out); s.connect(wet); wet.connect(this.air); s.start(c.currentTime + .06);
+    this.tune = c.currentTime + s.buffer.duration - .3; this.under(); this.back(this.tune);
     return s.buffer.duration * 1000 - 300;
   }
   mute(m) { this.on = !m; if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : 1, this.ctx.currentTime, .06); }
-  hush() { this.token++; if (this.playing) for (const s of this.playing) { try { s.stop(); } catch { /* already over */ } } this.playing = []; }
+  hush() { this.token++; if (this.playing) for (const s of this.playing) { try { s.stop(); } catch { /* already over */ } } this.playing = [];
+    if (this.ctx) { this.until = this.tune || 0; this.back(); } // whatever is being played goes on
+  }
 
   // items: [{segs, stress, who, gap, at}]  calls step(i) as each one starts
   // at: {pan, far}, where the speaker is. phrase: one person, one breath.
@@ -123,11 +136,10 @@ export class Ear {
       if (i + 1 < items.length) setTimeout(() => word(i + 1), 0); else finish();
     };
     const finish = () => {
-      this.sea.gain.setTargetAtTime(.42, at, 1.2);
+      this.back(at);
       if (done) setTimeout(() => { if (mine === this.token) done(); }, (at - c.currentTime) * 1000);
     };
-    // The sea draws back a little while somebody speaks.
-    this.sea.gain.cancelScheduledValues(c.currentTime); this.sea.gain.setTargetAtTime(.2, c.currentTime, .2);
+    this.under();
     word(0);
   }
 }
