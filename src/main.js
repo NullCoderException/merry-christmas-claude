@@ -133,7 +133,7 @@ function chatter(dt) {
     app.voiceClock = 1.1 + Math.random() * 1.9;
     const p = i.people[who], at = map.place(V);
     at.pan = Math.max(-.8, Math.min(.8, at.pan + (who * 37 % 21 - 10) / 25)); // not all standing on the same spot
-    if (!ear.playing || app.quietUntil === undefined || performance.now() > app.quietUntil) ear.say([{ segs: i.forms.get(form), stress: V.stress, who: { id: who, age: y - p.born }, at }], { soft: .6, over: true });
+    if (!ear.playing || app.quietUntil === undefined || performance.now() > app.quietUntil) ear.say([{ segs: i.forms.get(form), stress: V.stress, who: { id: who, age: y - p.born }, at }], { soft: .85, over: true });
   }
 }
 

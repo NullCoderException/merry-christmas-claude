@@ -1,6 +1,19 @@
 // Everything you can hear: the sea, faintly, and people.
 import { synth, makeVoice, RATE } from '../voice/synth.js';
 
+// Browsers stretch a low-rate sound to the speakers' rate by joining the dots, which
+// adds a gritty ghost of every hiss. Fill in the points between properly first.
+const HALF = Array.from({ length: 12 }, (_, k) => { const x = k + .5; return Math.sin(Math.PI * x) / (Math.PI * x) * (.54 + .46 * Math.cos(Math.PI * x / 12)); });
+function double(a) {
+  const n = a.length, out = new Float32Array(n * 2);
+  for (let i = 0; i < n; i++) {
+    let s = 0;
+    for (let k = 0; k < 12; k++) s += HALF[k] * ((a[i - k] || 0) + (a[i + 1 + k] || 0));
+    out[i * 2] = a[i]; out[i * 2 + 1] = s;
+  }
+  return out;
+}
+
 export class Ear {
   constructor() { this.on = true; this.token = 0; }
   wake() {
@@ -26,7 +39,8 @@ export class Ear {
     this.surf();
   }
 
-  // Waves. Two stretches of shore, one to each side, each following its own long
+  // Waves, with next to nothing between them: a constant hush under everything
+  // sounds like a bad microphone, not a sea. Two stretches of shore, one to each side, each following its own long
   // list of swells, so the pair takes hours to come round to the same moment.
   surf() {
     const c = this.ctx, R = c.sampleRate, now = c.currentTime;
@@ -51,20 +65,20 @@ export class Ear {
           const f = t < up * .85 ? 0 : t < up + .35 ? (t - up * .85) / (up * .15 + .35) : Math.exp(-(t - up - .35) / (down * 1.5));
           body[j] = Math.max(body[j], v * size); foam[j] = Math.max(foam[j], f * size * size);
         }
-        at += 5 + Math.random() * 9;
+        at += 8 + Math.random() * 10;
       }
       return [body, foam];
     };
     const control = (curve) => { const b = c.createBuffer(1, curve.length, R); b.copyToChannel(curve, 0); return loop(b, 50 / R); };
     const low = noise(7.3, .97), mid = noise(6.1, .8), high = noise(5.3, 0);
-    const deep = filter('lowpass', 170), bed = gain(.11); loop(low).connect(deep); deep.connect(bed); bed.connect(sea);
+    const deep = filter('lowpass', 140), bed = gain(.018); loop(low).connect(deep); deep.connect(bed); bed.connect(sea);
     for (const [side, secs] of [[-.65, 97], [.65, 131]]) {
       const [body, foam] = swells(secs), pan = c.createStereoPanner(); pan.pan.value = side; pan.connect(sea);
       const b = control(body), f = control(foam);
-      const roll = filter('lowpass', 260), rollGain = gain(.012), open = gain(620), much = gain(.095);
+      const roll = filter('lowpass', 260), rollGain = gain(0), open = gain(620), much = gain(.1);
       loop(mid, side < 0 ? 1 : .93).connect(roll); roll.connect(rollGain); rollGain.connect(pan);
       b.connect(open); open.connect(roll.frequency); b.connect(much); much.connect(rollGain.gain);
-      const thin = filter('highpass', 1500), dull = filter('lowpass', 3400), foamGain = gain(.0012), some = gain(.008);
+      const thin = filter('highpass', 1500), dull = filter('lowpass', 3400), foamGain = gain(0), some = gain(.008);
       loop(high, side < 0 ? 1 : .91).connect(thin); thin.connect(dull); dull.connect(foamGain); foamGain.connect(pan);
       f.connect(some); some.connect(foamGain.gain);
     }
@@ -86,17 +100,17 @@ export class Ear {
       // The voice steps down through a saying, hangs at the pause, and comes to rest at the end.
       const level = (k) => 1.14 - .3 * k / n, tone = phrase && n > 1 ? { from: level(i), to: level(i + 1), fall: i === n - 1 ? 1.5 : i === half ? -.5 : 0, slow: i === n - 1 ? 1.22 : i === half ? 1.12 : .96 } : null;
       const data = synth(it.segs, { stress: it.stress, voice: makeVoice(it.who || null), tone });
-      const b = c.createBuffer(1, data.length, RATE); b.copyToChannel(data, 0);
+      const fine = double(data), b = c.createBuffer(1, fine.length, RATE * 2); b.copyToChannel(fine, 0);
       const s = c.createBufferSource(), g = c.createGain(), { pan = 0, far = .12 } = it.at || {};
       const haze = c.createBiquadFilter(), side = c.createStereoPanner(), echo = c.createGain();
-      g.gain.value = soft * (1 - .5 * far); haze.type = 'lowpass'; haze.Q.value = .4; haze.frequency.value = 9500 * Math.pow(.3, far); side.pan.value = pan; echo.gain.value = .25 + .5 * far;
+      g.gain.value = soft * (1 - .35 * far); haze.type = 'lowpass'; haze.Q.value = .4; haze.frequency.value = 9500 * Math.pow(.3, far); side.pan.value = pan; echo.gain.value = .25 + .5 * far;
       s.buffer = b; s.connect(haze); haze.connect(g); g.connect(side); side.connect(this.voice); side.connect(echo); echo.connect(this.air); s.start(at);
       this.playing.push(s);
       if (step) setTimeout(() => { if (mine === this.token) step(i); }, (at - c.currentTime) * 1000);
       at += data.length / RATE + (phrase ? (i === half ? .2 : -.07) : it.gap ?? .28); // each word carries a little silence at its end
     });
     // The sea draws back a little while somebody speaks.
-    this.sea.gain.cancelScheduledValues(c.currentTime); this.sea.gain.setTargetAtTime(.24, c.currentTime, .25); this.sea.gain.setTargetAtTime(.42, at, 1.2);
+    this.sea.gain.cancelScheduledValues(c.currentTime); this.sea.gain.setTargetAtTime(.2, c.currentTime, .2); this.sea.gain.setTargetAtTime(.42, at, 1.2);
     if (done) setTimeout(() => { if (mine === this.token) done(); }, (at - c.currentTime) * 1000);
   }
 }
