@@ -166,7 +166,7 @@ export class Visit {
     if (this.left < 0) {
       if (!this.stays) {
         v.people.splice(v.people.indexOf(p), 1);
-        p.lex = p.wt = p.gram = null; p.palette = null; p.v = -1;
+        p.lex = p.wt = p.gram = p.kinds = null; p.palette = null; p.v = -1;
         this.left = i.year;
         this.events.push({ y: i.year, type: 'left', m: -1 });
       } else if (p.died >= 0) { this.left = i.year; this.events.push({ y: i.year, type: 'died', m: -1 }); }

@@ -3,6 +3,7 @@
 import { W, H } from '../sim/world.js';
 import { S, PW, PH, project } from './terrain.js';
 import { tint, pale, rgb } from './color.js';
+import { draw as drawSort } from './sorts.js';
 
 const INK = 'rgba(12,30,36,', LIGHT = 'rgba(240,246,238,';
 const FONT = '"Isogloss Serif", "Gentium Book Plus", "Charis SIL", Georgia, serif';
@@ -130,10 +131,10 @@ export class IslandMap {
     const away = Math.min(1, Math.hypot(u, w) / 1.4), high = Math.max(0, Math.min(1, 1.5 - .5 * this.cam.z / (this.minZ || 1)));
     return { pan: Math.max(-.75, Math.min(.75, u * .8)), far: Math.min(1, .15 + .45 * high + .4 * away) };
   }
-  say(v, word, sub, color, big) {
+  say(v, word, sub, color, big, pic = null) {
     const s = this.spots[v.site];
     this.floats = this.floats.filter((f) => f.v !== v.id || f.t > 1.4).slice(-14);
-    this.floats.push({ v: v.id, x: s.x + (Math.random() - .5) * 26, y: s.y - 12, word, sub, color, t: 0, big, life: big ? 4.6 : 3.2 });
+    this.floats.push({ v: v.id, x: s.x + (Math.random() - .5) * 26, y: s.y - 12, word, sub, color, t: 0, big, pic, life: big ? 4.6 : pic ? 4 : 3.2 });
   }
 
   travel(a, b, route, boat) {
@@ -203,13 +204,19 @@ export class IslandMap {
       if (!lab || !lab.main) { this.hits.push({ x: x - 22, y: y - 26, w: 44, h: 40, v }); continue; }
       const tight = this.w < 620;
       if (tight && lab.word) lab.sub = '';
+      const pw = tight ? 16 : 27, across = lab.pics ? Math.min(lab.pics.length, lab.pics.length > 5 ? 4 : 5) : 0, row = across ? across * (pw + 3) - 3 : 0, line = pw * .64 + 3, ph = row ? Math.ceil(lab.pics.length / across) * line + 1 : 0;
       const size = (lab.word ? 23 : 17) - (tight ? 3 : 0), c = lab.cls === undefined ? [244, 248, 240] : pale(lab.cls);
       g.font = `${lab.word ? 'italic ' : ''}${size}px ${FONT}`;
       const w = g.measureText(lab.main).width;
       g.font = `14px ${FONT}`;
-      const w2 = lab.sub ? g.measureText(lab.sub).width : 0, bw = Math.max(w, w2), bh = size + (lab.sub ? 15 : 0);
+      const w2 = lab.sub ? g.measureText(lab.sub).width : 0, bw = Math.max(w, w2, row), bh = size + (lab.sub ? 15 : 0) + ph;
       // try below, above, right, left
       const spots = [[x - bw / 2, y + 9], [x - bw / 2, y - 27 - bh], [x + 22, y - bh / 2 - 4], [x - 22 - bw, y - bh / 2 - 4], [x - bw / 2, y + 24]];
+      if (row) { // pictures take room: keep them on the page, and out from under the heading
+        const right = this.w - this.pad.r - bw - 8;
+        for (const q of spots) q[0] = Math.max(8, Math.min(right, q[0]));
+        if (!boxes.length) boxes.push([0, 0, tight ? this.w : 330, 58]);
+      }
       let p = spots.find(([a, b]) => boxes.every((q) => a > q[2] || a + bw < q[0] || b > q[3] || b + bh < q[1]));
       if (!p && v !== view.selected && cam.z < this.minZ * 2.2 && boxes.length > 5) { this.hits.push({ x: x - 20, y: y - 26, w: 40, h: 34, v }); continue; } // no room; it will show when you come closer
       p = p || spots[0];
@@ -223,6 +230,7 @@ export class IslandMap {
         g.font = `14px ${FONT}`; g.lineWidth = 3; g.strokeText(lab.sub, cx, p[1] + size + 11);
         g.fillStyle = LIGHT + '.8)'; g.fillText(lab.sub, cx, p[1] + size + 11);
       }
+      if (row) lab.pics.forEach(([idea, sort, color], j) => drawSort(g, idea, sort, color, cx - row / 2 + (j % across) * (pw + 3), p[1] + size + (lab.sub ? 17 : 3) + Math.floor(j / across) * line, pw));
       this.hits.push({ x: x - 20, y: y - 26, w: 40, h: 34, v }, { x: p[0] - 6, y: p[1] - 2, w: bw + 12, h: bh + 6, v, l: lab.l });
       if (v === view.selected) { g.strokeStyle = LIGHT + '.9)'; g.lineWidth = 1.4; g.beginPath(); g.ellipse(x, y - 2, 25 * Math.sqrt(cam.z), 13 * Math.sqrt(cam.z), 0, 0, 7); g.stroke(); }
     }
@@ -237,6 +245,7 @@ export class IslandMap {
       g.strokeStyle = INK + '.6)'; g.lineWidth = 4; g.strokeText(f.word, x, yy);
       g.fillStyle = f.color || '#fff'; g.fillText(f.word, x, yy);
       if (f.sub) { g.font = `14px ${FONT}`; g.lineWidth = 3; g.strokeText(f.sub, x, yy + 17); g.fillStyle = LIGHT + '.85)'; g.fillText(f.sub, x, yy + 17); }
+      if (f.pic) drawSort(g, ...f.pic, x - 21, yy + 6, 42);
       g.globalAlpha = 1;
     }
   }

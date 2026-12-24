@@ -25,6 +25,7 @@ and open the address it prints. Any static file server will do.
 - **Watch the landing with the sound on.** In the first year a listener understands about one word in seven.
 - **Drag the timeline.** It is also the family tree of the villages.
 - **Ask "How do they say…"** something, and look for the pale lines.
+- **Ask for *fish*, then for *snow*.** Each village shows the ones it has a separate word for, in small pictures. The coast and the mountain don't agree about what is worth telling apart.
 - **Click any word** to read its whole life, back to the person who first said it, and hear it change.
 - **Be washed ashore.** Arrive as a stranger without a word, point at things, be taught, be misunderstood. Then let the centuries run and see what became of what you said.
 ![A beach with huts, a wreck and a fire. A villager points out to sea and says a word for it](docs/shore.jpg)
@@ -46,6 +47,10 @@ On the island called `quiet-heron-417`, somebody in the year 104 said "Peace is 
 
 **Endings.** Six things need saying again and again: more than one, at a place, belonging to someone, over and done, still to come, not so. People press an ordinary word into service, such as *old* for things that are over. As the village's sounds change, the helper wears down. When it is too slight to stand alone it becomes part of the word beside it, and later sound changes run through the two together. That is where irregular words come from. Endings can also wear away to nothing, and then a new helper has to be found.
 
+**Kinds.** One word for fish is enough until you work among fish. Six ideas (fish, tree, snow, goat, wave, reed) come in several sorts, each found in its own sort of place. When a few are in view and one is meant, the plain word won't do, so people point, stretch a word they have, join two, or make a noise. What works is kept and what isn't said fades. A village on the sea may end up with seven words for fish, and one up the mountain with two. These words then change, spread and wear down like any others.
+
+![The same island asked for fish. Villages on the coast show six to eight small coloured fish, one for each word they have, and villages in the hills two or three](docs/fish.jpg)
+
 **Voice.** Words are put together from about 1,300 short clips of two mouths (`mouths/`): each consonant going into each vowel and back, and each pair again as the last syllable of a word, because a real ending can't be faked with a fade. The clips came from [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), a small open speech model, which was asked for nonsense like *papa* and *kiki*. It never says a word of the island's languages. Those are joined here from half-clips, one turn of the vocal folds at a time, and the timing, the melody, the pitch and the size of each villager's throat are worked out in the page. Until the clips arrive, or if they can't, a simulated throat speaks instead: a row of short pipes from the vocal folds to the lips, with a nose off the side, after Kelly and Lochbaum. A saying is spoken in one breath, with the voice stepping down to rest at its end. Voices come from where their village is on the screen: dry when they are beside you, softer, duller and a little airier from far off, and the sea is filtered noise following two long lists of waves that never line up the same way twice in a sitting.
 
 **Strangers.** You can be washed ashore at any village by the sea, from the year 40 to 1100. Up to that evening the island is the one everybody else sees. Then there is one more person on it, and history goes its own way. What you say is passed to the same few lines of code that decide whether any islander's word is understood, learned or let go. You can go in the spring, or stay, marry and be buried there. The hills behind the beach are the island's own, seen from that shore. A visit is written into its link (`#quiet-heron-417--v…`), so the same island can be opened again with you in its past.
@@ -58,6 +63,7 @@ On the island called `quiet-heron-417`, somebody in the year 104 said "Peace is 
 | The kinds of sound change that can happen | Which ones happen, where, in what order |
 | Six things an ending could be for, and which words might be tried | Which helper wins, what it becomes, and which words end up irregular |
 | When a worn helper counts as an ending: short, and either unsayable alone or no longer like the word it came from | Whether and when that happens |
+| The sorts of fish, tree, snow, goat, wave and reed there are, where each is found, and what each brings to mind | Which of them a village tells apart, how many words it has for them, and what the words are |
 | How likely people are to mishear, borrow, move or coin | Which words win, and what they come to mean |
 | A few cries and noises that early words can imitate | Dialects, languages, family trees |
 | The English shapes of the sayings, and all the English prose | False friends, twin words, sayings that slip |
@@ -93,6 +99,21 @@ I expected careless speech to be what wears a helper word down. Here it makes no
 
 That frequent words stay irregular longest is something I put in: children who rarely hear an odd form regularise it. The irregular forms themselves were not written.
 
+### Do surroundings decide how many words there are for fish?
+
+`npm run evidence:kinds` counts them on six islands in the year 800, then evens out the places: every sort of fish to be met with everywhere, or fish talked of as much in one village as another, or both.
+
+| Words for kinds of fish, per village | On the sea | Far from it |
+| --- | --- | --- |
+| As it is | 6.4 | 2.5 |
+| Every sort found everywhere | 7.3 | 7.2 |
+| Talked of equally | 4.6 | 1.4 |
+| Both | 3.3 | 2.1 |
+
+So the difference between coast and hills comes mostly from what there is to see, and the amount of talk moves the numbers up and down everywhere. Villages far from the sea still have the river's fish. A smaller gap is left when both are evened out. My guess is that it is size: villages on the sea are bigger, and more people have more to say. With snow the result is less of a surprise: 2.0 words high up and none low down, but there is next to no snow low down to have words for, and I put that in.
+
+Two things came out differently from what I expected. I thought one word would often cover two or three sorts. It happens, but rarely: 1.04 sorts of fish to a word. And the less common ideas need all the talk they get. With talk evened out at the level I chose, separate words for snow, goats, waves and reeds all but disappear.
+
 ### Does a stranger's word get a fair hearing?
 
 `npm run evidence:visits` puts strangers ashore on twelve islands in the year 200 and counts whose words are still said 10, 50 and 200 years on.
@@ -122,11 +143,11 @@ Six islands is a small sample, the thresholds are mine, and "4.7 languages" depe
 | | |
 | --- | --- |
 | `src/sim` | The world, the people, the sounds. Runs without a browser. |
-| `src/history.js`, `src/endings.js`, `src/stories.js`, `src/prose.js` | Asking what happened, finding the small things, saying it in English |
+| `src/history.js`, `src/endings.js`, `src/kinds.js`, `src/stories.js`, `src/prose.js` | Asking what happened, finding the small things, saying it in English |
 | `src/sim/visit.js`, `src/ashore.js`, `src/castaway.js` | What a stranger can do, how the day goes, what became of it |
 | `src/voice` | The synthesiser |
 | `src/ui`, `src/main.js` | The painted island, the timeline, the pages |
-| `tools/evidence.js`, `tools/evidence-endings.js`, `tools/evidence-visits.js` | The measurements above |
+| `tools/evidence.js`, `tools/evidence-endings.js`, `tools/evidence-kinds.js`, `tools/evidence-visits.js` | The measurements above |
 | `test` | `npm test` |
 
 The simulation uses only a seeded random generator and basic arithmetic, so an island should come out the same in every browser. I have only checked it in Chromium and Node, which share an engine.
