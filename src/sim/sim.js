@@ -48,6 +48,7 @@ export class Island {
     this.rng = new Rng(seed + '/life');
     this.world = makeWorld(seed);
     this.year = 0;
+    this.past = 0;
     this.forms = new Forms();
     this.cur = [0];               // lexeme id -> form as spoken now in its village
     this.lexV = [-1];             // lexeme id -> village
@@ -448,6 +449,23 @@ export class Island {
 
   step() {
     if (this.done) return false;
+    const y = this.unfold();
+    while (!y.next().done);
+    return true;
+  }
+
+  // The same thing in small pieces: works for about `ms` and picks up next time
+  // where it left off. `past` is the last year that is finished.
+  advance(ms) {
+    const until = performance.now() + ms;
+    while (performance.now() < until) {
+      if (!this.under) { if (this.done) return false; this.under = this.unfold(); }
+      if (this.under.next().done) this.under = null;
+    }
+    return true;
+  }
+
+  * unfold() {
     this.year++;
     const { rng, year } = this;
     const live = this.villages.filter((v) => v.ended < 0);
@@ -472,15 +490,16 @@ export class Island {
       }
       v.heard.push(all ? ok / all : 0);
       v.pop.push(n);
+      yield;
     }
     const now = this.villages.filter((v) => v.ended < 0);
-    if (this.opt.contact) this.contacts(now);
+    if (this.opt.contact) { this.contacts(now); yield; }
     if (this.opt.soundChange) for (const v of now) this.soundChange(v);
     for (const v of now) { this.wear(v); this.naming(v); this.customs(v); }
     this.fortune(now);
-    if (year % CENSUS === 0) for (const v of this.villages) if (v.ended < 0) this.census(v);
+    if (year % CENSUS === 0 || year < 12) for (const v of this.villages) if (v.ended < 0) { this.census(v); yield; }
     if (year % 25 === 0) this.classify();
-    return true;
+    this.past = year;
   }
 
   lives(v) {
@@ -759,15 +778,15 @@ export class Island {
       add('new', v.parent >= 0 ? .9 : 0); add('wind', .3); add('crow', .4); add('red', .2); add('two', .2);
       const heads = [];
       for (const [c, w] of [['water', env.river * 2], ['house', 1], ['hill', .8], ['earth', .6], ['path', .4], ['mouth', env.sea * env.river * 3], ['island', this.world.sites[v.site].mass !== this.world.main ? 5 : 0], ['fire', .5]]) { const l = this.common(v, CI[c]); if (l) heads.push([CI[c], l, w]); }
-      const taken = new Set(this.places.map((p) => p.parts.join()));
+      const taken = new Set(this.places.map((p) => p.parts.slice().sort().join()));
       for (let t = 0; t < 8 && words.length && heads.length; t++) {
         const a = words[rng.weighted(words.map((x) => x[2]))], b = heads[rng.weighted(heads.map((x) => x[2]))];
-        if (!a || !b || a[1] === b[1] || taken.has([a[0], b[0]].join())) continue;
+        if (!a || !b || a[1] === b[1] || taken.has([a[0], b[0]].sort().join())) continue;
         const f = v.headFirst ? this.fuse(this.segs(b[1]), this.segs(a[1]), v) : this.fuse(this.segs(a[1]), this.segs(b[1]), v);
         if (!f || f.length > 10) continue;
-        const l = this.makeLexeme(v, f, 'name', { from: v.headFirst ? [b[1], a[1]] : [a[1], b[1]], parts: [a[0], b[0]], keep: true, quiet: true });
+        const l = this.makeLexeme(v, f, 'name', { from: v.headFirst ? [b[1], a[1]] : [a[1], b[1]], parts: v.headFirst ? [b[0], a[0]] : [a[0], b[0]], keep: true, quiet: true });
         v.name = l;
-        this.places.push({ kind: 'village', v: v.id, l, year, parts: [a[0], b[0]], x: this.world.sites[v.site].x, y: this.world.sites[v.site].y });
+        this.places.push({ kind: 'village', v: v.id, l, year, parts: v.headFirst ? [b[0], a[0]] : [a[0], b[0]], x: this.world.sites[v.site].x, y: this.world.sites[v.site].y });
         this.event('named', { v: v.id, l, parts: [a[0], b[0]], form: this.cur[l] });
         break;
       }
@@ -1075,11 +1094,9 @@ export class Island {
     const kept = new Set(v.keepNames || []);
     for (const l of v.lexemes) {
       const x = this.lexemes[l];
-      if (used.has(l) || kept.has(l) || l === v.name) { x.unused = 0; continue; }
+      if (used.has(l) || kept.has(l) || l === v.name) { x.seen = this.year; continue; }
       if (x.keep) { x.fossil = x.fossil || this.year; continue; }
-      if (this.year - x.year < 8) continue;
-      x.unused = (x.unused || 0) + 1;
-      if (x.unused > 2) {
+      if (this.year - (x.seen || x.year) >= 15) {
         x.end = this.year;
         this.countSegs(v, this.segs(l), -1);
         v.lexemes.delete(l);
@@ -1096,12 +1113,15 @@ export class Island {
     const D = live.map((a) => live.map((b) => (a === b ? 0 : 0)));
     for (let i = 0; i < live.length; i++) for (let j = 0; j < i; j++) D[i][j] = D[j][i] = this.unlike(live[i], live[j]);
     this.matrixAt.push({ y: this.year, ids: live.map((v) => v.id), D });
+    // Habit counts for something: people go on calling a language one language, or
+    // two, a little past the point where a stranger would.
+    const feel = D.map((r, i) => r.map((d, j) => (live[i].lang < 0 || live[j].lang < 0 ? d : live[i].lang === live[j].lang ? d * .93 : d * 1.09)));
     let groups = live.map((_, i) => [i]);
     for (;;) {
       let bi = -1, bj = -1, bd = LANGUAGE;
       for (let i = 0; i < groups.length; i++) for (let j = 0; j < i; j++) {
         let s = 0;
-        for (const a of groups[i]) for (const b of groups[j]) s += D[a][b];
+        for (const a of groups[i]) for (const b of groups[j]) s += feel[a][b];
         s /= groups[i].length * groups[j].length;
         if (s < bd) { bd = s; bi = i; bj = j; }
       }
@@ -1135,7 +1155,7 @@ export class Island {
   }
 }
 
-export const LANGUAGE = .37;
+export const LANGUAGE = .33;
 const CORE_SET = new Set(CORE);
 
 // Some words simply suit some meanings. A fixed quirk of each pairing, so that

@@ -1,0 +1,316 @@
+import { Island, END } from './sim/sim.js';
+import { randomSeedName, cleanSeed } from './sim/rng.js';
+import { CONCEPTS, CI, N } from './sim/concepts.js';
+import { spell } from './sim/phonology.js';
+import { History, gloss } from './history.js';
+import { num } from './prose.js';
+import { paintTerrain } from './ui/terrain.js';
+import { IslandMap } from './ui/map.js';
+import { River } from './ui/river.js';
+import { Sheet } from './ui/sheet.js';
+import { Ear } from './ui/audio.js';
+
+const $ = (id) => document.getElementById(id);
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const app = {
+  t: 0, playing: false, pace: 1, focus: -1, view: ['island'], trail: [], seen: 0, begun: false, eventAt: 0, sayClock: 0, walkClock: 0,
+};
+window.isogloss = app; // for the curious, in the console
+
+const ear = new Ear();
+const map = new IslandMap($('map'));
+const sheet = new Sheet(app);
+const river = new River($('river'), (y, drag) => { if (y !== null) seek(y); app.dragging = !!drag; }, (v) => open(['village', v.id]));
+
+// --- arriving ---------------------------------------------------------------
+
+function readHash() {
+  const m = /^#([a-z0-9-]+?)(?:--y(\d+))?$/.exec(location.hash);
+  return m ? { seed: cleanSeed(m[1]), year: m[2] ? Math.min(END, +m[2]) : 0 } : null;
+}
+
+async function settle(seed, year = 0) {
+  const mine = app.arrival = (app.arrival || 0) + 1;
+  app.island = null;
+  $('seed').value = seed;
+  const island = new Island(seed);
+  await new Promise((ok) => setTimeout(ok, 20));
+  const painted = await paintTerrain(island.world);
+  if (mine !== app.arrival) return;
+  const h = new History(island);
+  Object.assign(app, { island, h, t: 0, focus: -1, view: ['island'], trail: [], eventAt: 0, saidAt: 0, seed, want: year });
+  sheet.setWorld(h); sheet.foundAt = -1;
+  map.setWorld(island, h, painted);
+  river.setWorld(island, h);
+  layout(); refresh(true); label();
+  if (location.hash.slice(1).split('--')[0] !== seed) history.replaceState(null, '', '#' + seed);
+}
+
+function begin() {
+  if (!app.island) return;
+  app.begun = true; app.playing = true;
+  document.body.classList.remove('before');
+  ear.wake();
+  $('intro').classList.add('gone');
+  setTimeout(() => { $('intro').hidden = true; }, 1000);
+  $('sheet').classList.toggle('shut', innerWidth <= 820);
+  layout(); label(); refresh(true);
+  if (app.t < 40) { map.flyTo(app.island.villages[0], 2.1); app.close = true; }
+}
+
+// --- time -------------------------------------------------------------------
+
+// The first years go slowly, because that is when everything is being named.
+const rate = (t) => (t < 1 ? .16 : t < 4 ? .3 : t < 12 ? .8 : t < 40 ? 2 : 4.5);
+function seek(y) { app.t = Math.max(0, Math.min(app.island ? app.island.past : 0, y)); app.want = 0; skipTo(app.t); refresh(); }
+function skipTo(t) {
+  const e = app.island.events;
+  app.eventAt = 0;
+  while (app.eventAt < e.length && e[app.eventAt].y <= t) app.eventAt++;
+  $('caption').classList.remove('on');
+}
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(.1, (now - last) / 1000);
+  last = now;
+  requestAnimationFrame(frame);
+  const i = app.island;
+  if (!i) return;
+  if (!i.done || i.under) i.advance(document.hidden ? 30 : app.begun ? 7 : 11);
+  if (app.want) {
+    if (i.past >= app.want) { seek(app.want); app.want = 0; app.playing = false; label(); } else { app.t = i.past; }
+  } else if (app.playing && !app.dragging) {
+    app.t = Math.min(i.past, app.t + dt * rate(app.t) * app.pace);
+    if (app.t >= END) { app.playing = false; label(); }
+    happen(); chatter(dt);
+  }
+  roads(dt);
+  const y = Math.floor(app.t);
+  if ($('year').textContent !== String(y)) $('year').textContent = y;
+  if (app.lastDrawn === undefined || Math.abs(y - app.lastDrawn) >= gap()) refresh();
+  map.draw(still ? dt * .3 : dt, app.t, mapView());
+  river.draw(dt, app.t, app.view[0] === 'village' ? i.villages[app.view[1]] : null);
+}
+const gap = () => (app.view[0] === 'island' ? (app.t < 12 ? 1 : app.t < 60 ? 3 : 10) : app.view[0] === 'concept' ? 5 : 25);
+
+// --- what the map shows -----------------------------------------------------
+
+function mapView() {
+  const { h, t, focus } = app;
+  const selected = app.view[0] === 'village' ? app.island.villages[app.view[1]] : null;
+  if (focus >= 0) {
+    if (app.famAt !== focus + ':' + Math.floor(app.island.past / 50)) { app.famAt = focus + ':' + Math.floor(app.island.past / 50); app.fam = sheet.families(focus, t); }
+    const cls = (v) => { const l = h.usual(v, focus, t); return l ? app.fam.get(h.root(l)) ?? -1 : -1; };
+    return { key: 'c' + focus, classOf: cls, strength: .5, selected, label: (v) => { const l = h.usual(v, focus, t); return l ? { main: h.word(l, t), sub: h.villageName(v, t), word: true, cls: cls(v), l } : { main: h.villageName(v, t) || '·' }; } };
+  }
+  const L = new Map();
+  for (const x of h.languages(t)) for (const v of x.villages) L.set(v.id, x.id);
+  return { key: 'l', classOf: (v) => L.get(v.id) ?? 0, strength: t < 60 ? 0 : .36, selected, label: (v) => ({ main: h.villageName(v, t) }) };
+}
+
+// People talking. These are real exchanges from the simulation, not decoration.
+function chatter(dt) {
+  const i = app.island, s = i.said, y = Math.max(1, Math.floor(app.t) + (app.t < 1 ? 1 : 0));
+  app.sayClock -= dt;
+  if (app.sayClock > 0 || y > i.past) return;
+  app.sayClock = app.t < 6 ? .75 : app.t < 40 ? 1 : app.focus >= 0 ? 4 : 1.5;
+  let lo = 0, hi = s.length / 8;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (s[m * 8] < y) lo = m + 1; else hi = m; }
+  if (app.close && app.t > 40) { app.close = false; map.fit(false); }
+  let n = 0;
+  while (lo + n < s.length / 8 && s[(lo + n) * 8] === y) n++;
+  if (!n) return;
+  const k = (lo + (app.t < 1 ? Math.floor(app.t * n) : Math.floor(Math.random() * n))) * 8;
+  const [, v, who, , form, c, ok] = s.slice(k, k + 8), V = i.villages[v];
+  if (!app.h.alive(V, app.t)) return;
+  const word = spell(i.forms.get(form)), meant = gloss(c);
+  const sub = ok === 2 ? `a new word: ${meant}` : ok ? meant : app.t < 40 ? `${meant}? not understood` : meant;
+  map.say(V, word, sub, ok === 2 ? '#ffd0a8' : ok ? '#ffffff' : '#c3d2ce');
+  if (app.t < 14 || Math.random() < .3) {
+    const p = i.people[who];
+    if (!ear.playing || app.quietUntil === undefined || performance.now() > app.quietUntil) ear.say([{ segs: i.forms.get(form), stress: V.stress, who: { id: who, age: y - p.born } }], { soft: .42, over: true });
+  }
+}
+
+function roads(dt) {
+  app.walkClock -= dt;
+  if (app.walkClock > 0) return;
+  app.walkClock = 1.6;
+  const { h, t, island: i } = app, live = h.villages(t);
+  if (live.length < 2) return;
+  const a = live[Math.floor(Math.random() * live.length)];
+  const near = live.filter((b) => b !== a).map((b) => ({ b, c: i.travel.cost[a.site][b.site] })).sort((x, y) => x.c - y.c).slice(0, 3);
+  const b = near[Math.floor(Math.random() * near.length)];
+  const boats = i.events.find((e) => e.type === 'boats');
+  if (i.boats && !(boats && boats.y <= t)) return;
+  if (b.c < 400) map.travel(a, b.b, i.travel.route(a.site, b.b.site), true);
+}
+
+// Things worth looking up for, said once and quietly.
+function happen() {
+  const i = app.island, e = i.events, { p } = sheet, h = app.h;
+  while (app.eventAt < e.length && e[app.eventAt].y <= app.t) {
+    const x = e[app.eventAt++], v = x.v !== undefined ? i.villages[x.v] : null, at = Math.max(x.y, 1);
+    let s = '', w = 1;
+    if (x.type === 'landing') { s = 'They come ashore. Nobody has said anything yet.'; w = 3; }
+    if (x.type === 'named') { s = `The people ${v.id ? 'of the new village' : 'here'} have started calling this place ${p.village(v, at)}: ${x.parts.map(gloss).join('-')}.`; w = 2; }
+    if (x.type === 'founding') { s = `${p.person(x.p)} leads ${num(x.n - 1)} others out of ${p.village(i.villages[x.from], at)} to live somewhere new.`; w = 2; }
+    if (x.type === 'abandoned') { s = `${p.village(v, at)} is empty. ${x.n ? `The last ${x.n === 1 ? 'one goes' : num(x.n) + ' go'} to live in ${p.village(i.villages[x.to], at)}.` : ''}`; w = 3; }
+    if (x.type === 'lastspeaker' && x.unlike > .16) { s = `${p.person(x.p)} dies, the last to speak the way they did in ${p.village(v, v.ended)}.`; w = 4; }
+    if (x.type === 'invention') { s = `In ${p.village(v, at)}, ${p.person(x.p)} has made something new, and calls it ${x.l ? p.word(x.l, at) : 'nothing yet'}: a ${gloss(x.c)}.`.replace('a bronze', 'bronze').replace('a cloth', 'cloth').replace('a bread', 'bread').replace('a writing', 'writing'); w = 2; }
+    if (x.type === 'taboo') { s = `${p.person(x.p)} has died, and in ${p.village(v, at)} no one will say ${p.word(x.l, at)}, ‘${gloss(x.c)}’, any more.`; w = 3; }
+    if (x.type === 'proverb') { const pr = i.proverbs[x.pr]; s = `${p.person(pr.by)}, in ${p.village(v, at)}: “${p.english(pr)}”`; w = 1.5; }
+    if (x.type === 'famine') s = `A hungry winter in ${p.village(v, at)}. ${x.lost} die.`;
+    if (x.type === 'surge') { s = `The sea comes up into ${p.village(v, at)} at night. ${x.lost} are lost.`; w = 2; }
+    if (x.type === 'mountain') { s = `Part of the mountain comes down on ${p.village(v, at)}. ${x.lost} die.`; w = 3; }
+    if (x.type === 'sickness' && x.first === x.v) { s = `A sickness begins in ${p.village(v, at)}, and goes where the paths go.`; w = 3; }
+    if (x.type === 'fading') s = `${{ fish: 'The fish have stopped coming to', river: 'The river has moved away from', snow: 'The winters are getting longer at', soil: 'The ground is tired around' }[x.why]} ${p.village(v, at)}.`;
+    if (x.type === 'language') { const vs = x.vs.map((k) => i.villages[k]); s = `People from elsewhere can no longer follow what is said in ${vs.slice(0, 3).map((k) => p.village(k, at)).join(', ')}.`; w = 3.5; }
+    if (x.type === 'change') { const c = i.changes[x.ch]; if (c.hit > 60 && c.eg) { s = `In ${p.village(v, at)} ${p.word(c.eg, at - 1)} has become ${p.word(c.eg, at)}, and so has every word like it. <span class="soft">${h.sign(c)}</span>`; w = 1.4; } }
+    if (s) caption(s, w);
+  }
+}
+function caption(s, w) {
+  const now = performance.now();
+  if (now < (app.capUntil || 0) && w <= (app.capWeight || 0)) return;
+  app.capUntil = now + 4200 + w * 700; app.capWeight = w;
+  const c = $('caption');
+  c.innerHTML = s; c.classList.add('on');
+  clearTimeout(app.capTimer);
+  app.capTimer = setTimeout(() => c.classList.remove('on'), 6500);
+}
+
+// --- the sheet --------------------------------------------------------------
+
+function open(view, { back = false } = {}) {
+  if (!back && JSON.stringify(view) !== JSON.stringify(app.view)) app.trail.push(app.view);
+  if (app.trail.length > 60) app.trail.shift();
+  app.view = view;
+  if (view[0] === 'concept') app.focus = view[1];
+  if (view[0] === 'island') app.focus = -1;
+  if (view[0] === 'village' && !back) map.flyTo(app.island.villages[view[1]]);
+  $('sheet').classList.remove('shut');
+  layout(); refresh(true);
+  $('page').scrollTop = 0;
+  if (view[0] === 'ask' && matchMedia('(hover:hover)').matches) $('hunt').focus();
+  label();
+}
+
+function refresh(force) {
+  if (!app.island) return;
+  app.lastDrawn = Math.floor(app.t);
+  if ($('sheet').classList.contains('shut')) return;
+  if (!force && (app.view[0] === 'ask' || app.view[0] === 'about' || app.view[0] === 'person' || app.reading)) return;
+  $('page').innerHTML = sheet.render(app.view, Math.floor(app.t));
+  $('where').textContent = sheet.title(app.view);
+  $('back').style.visibility = app.trail.length ? '' : 'hidden';
+}
+
+function label() {
+  $('play').textContent = app.playing ? '❚❚' : '▶';
+  $('play').setAttribute('aria-label', app.playing ? 'Pause' : 'Play');
+  $('pace').textContent = app.pace + '×';
+  $('sound').textContent = ear.on ? 'Sound on' : 'Sound off';
+  $('sound').setAttribute('aria-pressed', ear.on);
+  $('askword').textContent = app.focus >= 0 ? gloss(app.focus) + '?' : 'anything?';
+}
+
+const voiceOf = (v, t, k = 0) => app.h.someone(v, t, k);
+function sayWord(l, t, soft) {
+  const x = app.island.lexemes[l], v = app.island.villages[x.v];
+  app.quietUntil = performance.now() + 2500;
+  ear.say([{ segs: app.h.segs(l, t), stress: v.stress, who: voiceOf(v, t, l) }], { soft });
+}
+
+document.addEventListener('click', (e) => {
+  if (!app.island) return;
+  const a = e.target.closest('[data-w],[data-v],[data-p],[data-c],[data-say],[data-go],[data-compare],[data-hearlife],[data-tour],[data-saying],[data-share],[data-leave]');
+  if (!a) return;
+  const d = a.dataset, i = app.island;
+  if (d.say) return sayWord(+d.say, +d.t);
+  if (d.w) { sayWord(+d.w, Math.max(app.t, i.lexemes[+d.w].year)); return open(['word', +d.w]); }
+  if (d.v) return open(['village', +d.v]);
+  if (d.p) return open(['person', +d.p]);
+  if (d.c) return open(['concept', +d.c]);
+  if (d.go) return open([d.go]);
+  if (d.compare) return open(['compare', ...d.compare.split(',').map(Number)]);
+  if (d.share) return share(a);
+  if (d.leave) { $('intro').hidden = false; requestAnimationFrame(() => $('intro').classList.remove('gone')); app.playing = false; app.begun = false; document.body.classList.add('before'); $('sheet').classList.add('shut'); ear.hush(); layout(); label(); return; }
+  if (d.hearlife) {
+    const l = +d.hearlife, life = app.h.life(l, Math.max(app.t, i.lexemes[l].year)), items = [], ks = [];
+    life.forEach((m, k) => { if (m.kind !== 'meaning' && m.kind !== 'also' && (!items.length || m.form !== items[items.length - 1].form)) { items.push({ form: m.form, segs: i.forms.get(m.form), stress: m.v.stress, who: voiceOf(m.v, m.y, k), gap: .42 }); ks.push(k); } });
+    app.quietUntil = performance.now() + items.length * 1300; app.reading = true;
+    const mark = (k) => { document.querySelectorAll('#life li').forEach((li) => { const on = +li.dataset.k === k; li.classList.toggle('now', on); if (on) li.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' }); }); };
+    return ear.say(items, { step: (n) => mark(ks[n]), done: () => { mark(-1); app.reading = false; } });
+  }
+  if (d.tour) {
+    const c = +d.tour, vs = app.h.villages(app.t).map((v) => ({ v, l: app.h.usual(v, c, app.t) })).filter((x) => x.l);
+    app.quietUntil = performance.now() + vs.length * 1200;
+    const t = app.t;
+    return ear.say(vs.map(({ v, l }, k) => ({ segs: app.h.segs(l, t), stress: v.stress, who: voiceOf(v, t, k), gap: .4 })), { step: (n) => map.say(vs[n].v, app.h.word(vs[n].l, t), '', '#ffb79c', true) });
+  }
+  if (d.saying) {
+    const pr = i.proverbs[+d.saying], t = +d.t, v = i.villages[pr.v], who = voiceOf(v, t, pr.id);
+    app.quietUntil = performance.now() + 4000;
+    return ear.say(sheet.p.order(pr).map((k) => ({ segs: app.h.segs(pr.ls[k], t), stress: v.stress, who, gap: .05 })));
+  }
+});
+
+function share(b) {
+  const url = location.href.split('#')[0] + '#' + app.seed + (app.t > 5 ? '--y' + Math.floor(app.t) : '');
+  const ok = () => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy its link'; }, 1800); };
+  const no = () => { const s = document.createElement('p'); s.className = 'small'; s.textContent = url; b.closest('.btns').after(s); };
+  if (navigator.clipboard) navigator.clipboard.writeText(url).then(ok, no); else no();
+}
+
+document.addEventListener('input', (e) => {
+  if (e.target.id !== 'hunt') return;
+  const s = e.target.value.trim().toLowerCase();
+  document.querySelectorAll('#page section').forEach((sec) => {
+    let any = false;
+    sec.querySelectorAll('.pick a').forEach((a) => { const on = !s || a.textContent.toLowerCase().includes(s); a.hidden = !on; any = any || on; });
+    sec.hidden = !any;
+  });
+});
+document.addEventListener('keydown', (e) => {
+  if (e.target.id === 'hunt' && e.key === 'Enter') { const a = [...document.querySelectorAll('#page .pick a')].find((x) => !x.hidden); if (a) a.click(); return; }
+  if (e.target.tagName === 'INPUT' || !app.begun) return;
+  if (e.key === ' ' && e.target.tagName !== 'BUTTON') { e.preventDefault(); $('play').click(); }
+  if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') seek(app.t + (e.key === 'ArrowRight' ? 1 : -1) * (e.shiftKey ? 50 : 5));
+  if (e.key === 'Escape') $('shut').click();
+});
+
+map.onpick = (x) => {
+  if (!app.begun) return;
+  if (!x) { if (innerWidth <= 820) { $('sheet').classList.add('shut'); layout(); } return; }
+  if (x.l) { sayWord(x.l, app.t); return open(['word', x.l]); }
+  open(['village', x.v.id]);
+};
+
+$('begin').onclick = begin;
+$('play').onclick = () => { if (app.t >= END - 1) { seek(0); } app.playing = !app.playing; ear.wake(); label(); };
+$('pace').onclick = () => { app.pace = { 1: 3, 3: 8, 8: .5, .5: 1 }[app.pace]; label(); };
+$('sound').onclick = () => { ear.wake(); ear.mute(ear.on); label(); };
+$('ask').onclick = () => open(['ask']);
+$('home').onclick = () => (app.view[0] === 'island' && !$('sheet').classList.contains('shut') ? open(['about']) : open(['island']));
+$('back').onclick = () => { if (app.trail.length) open(app.trail.pop(), { back: true }); };
+$('shut').onclick = () => { $('sheet').classList.add('shut'); app.focus = app.view[0] === 'concept' ? app.focus : -1; layout(); label(); };
+$('other').onclick = () => settle(randomSeedName());
+$('seedform').onsubmit = (e) => { e.preventDefault(); const s = cleanSeed($('seed').value) || randomSeedName(); if (s !== app.seed) settle(s); };
+window.addEventListener('hashchange', () => { const h = readHash(); if (!h) return; if (h.seed !== app.seed) settle(h.seed, h.year); else if (h.year) app.want = h.year; });
+
+function layout() {
+  const small = innerWidth <= 820, shut = $('sheet').classList.contains('shut') || !app.begun, bar = $('bar').offsetHeight;
+  map.resize(); river.resize();
+  map.pad = app.begun ? (small ? { l: 8, r: 8, t: 60, b: shut ? bar : innerHeight * .52 + bar } : { l: 20, r: shut ? 20 : $('sheet').offsetWidth, t: 40, b: bar }) : { l: small ? 0 : innerWidth * .26, r: 0, t: 20, b: small ? innerHeight * .5 : 60 };
+  map.fit(!app.begun || app.view[0] !== 'village');
+}
+let sizing;
+window.addEventListener('resize', () => { clearTimeout(sizing); sizing = setTimeout(layout, 80); });
+
+const first = readHash();
+settle(first ? first.seed : 'quiet-heron-417', first ? first.year : 0);
+requestAnimationFrame(frame);
+void CONCEPTS; void CI; void N;

@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Isogloss</title>
+<meta name="claude:search" content="Isogloss is a living simulation of an island where a language grows from nothing. Villagers invent words, agree, split into villages and drift apart into dialects and languages over 1,200 years. Watch the painted map, scrub a timeline that is also a family tree, click any word for its history, and hear it spoken by a synthesised voice. A conlang generator, historical linguistics toy and god-game to watch.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="An island in your browser where language grows from nothing.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231c3e48'/%3E%3Cpath d='M4 20c5-9 9-11 13-8s7 1 11-4v18H4z' fill='%23b9c48a'/%3E%3Cpath d='M15 4c-2 7 4 9 1 15s1 8 0 11' fill='none' stroke='%23ff7f5c' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="before">
+<canvas id="map" aria-label="The island, seen from above"></canvas>
+
+<header id="top">
+  <button id="home" title="About this island">Isogloss</button>
+  <button id="ask" aria-haspopup="true"><span>How do they say</span> <b id="askword">anything?</b></button>
+</header>
+
+<p id="caption" role="status"></p>
+
+<aside id="sheet" class="shut" aria-label="What is known">
+  <div id="grab"><button id="back" title="Back" aria-label="Back">←</button><span id="where"></span><button id="shut" title="Close" aria-label="Close">×</button></div>
+  <div id="page"></div>
+</aside>
+
+<footer id="bar">
+  <div id="controls">
+    <button id="play" aria-label="Play">▶</button>
+    <output id="year">0</output>
+    <button id="pace" title="How fast the years go by">1×</button>
+    <button id="sound" title="Sound" aria-pressed="true">Sound on</button>
+  </div>
+  <canvas id="river" aria-label="Timeline and family tree of the villages" tabindex="0"></canvas>
+</footer>
+
+<section id="intro">
+  <div>
+    <h1>Isogloss</h1>
+    <p>Twenty-six people are about to land on an island. None of them has a word for anything.</p>
+    <p>Nobody has written their language, and neither have I. They will point at things, make noises, misunderstand one another and slowly agree. Then they will have children, move away, and stop agreeing.</p>
+    <p><button id="begin">Watch them land</button></p>
+    <form id="seedform">
+      <label for="seed">This island is called</label>
+      <input id="seed" autocomplete="off" spellcheck="false" maxlength="48">
+      <button type="submit">Go there</button>
+      <button type="button" id="other">Find another</button>
+    </form>
+  </div>
+</section>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

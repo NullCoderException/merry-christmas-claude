@@ -213,7 +213,7 @@ export function travelCosts(world, { boats = false, blocked = null } = {}) {
     step[i] = h[i] <= 0 ? (boats ? .55 : 14) : 1 + Math.max(0, h[i] - .22) * 7 + (world.river(i) ? .4 : 0);
     if (blocked && blocked.has(i)) step[i] += 25;
   }
-  const back = [];
+  const back = [], fields = [];
   for (const s of sites) {
     const d = new Float64Array(W * H).fill(1e9), prev = new Int32Array(W * H).fill(-1), heap = new Heap();
     const s0 = s.y * W + s.x;
@@ -233,6 +233,7 @@ export function travelCosts(world, { boats = false, blocked = null } = {}) {
       }
     }
     back.push(prev);
+    fields.push(d);
     for (const t of sites) cost[s.id][t.id] = d[t.y * W + t.x];
   }
   const route = (a, b) => {
@@ -241,5 +242,5 @@ export function travelCosts(world, { boats = false, blocked = null } = {}) {
     while (i >= 0) { out.push(i); i = back[a][i]; }
     return out.reverse();
   };
-  return { cost, route };
+  return { cost, route, fields };
 }
