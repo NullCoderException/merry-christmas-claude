@@ -8,6 +8,7 @@ const LOW = 22050, STEP = 5, HOP = 110; // the clips' own rate; their edges are 
 const S = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const mouths = {};
 
+// 'p|a$' is the last syllable of a word, from its consonant to where the breath gives out: an ending can't be faked with a fade.
 // units: { 'p|a': [start, length, c0, c1, d0, d1, [pitch marks]] }: consonant from c0 to c1, vowel to d0, consonant again to d1
 export function addMouth(name, { sound, units, tract }) { mouths[name] = { sound, units, tract }; }
 
@@ -29,7 +30,7 @@ export const mouthFor = (voice) => mouths[voice.tract < 1.1 ? 'low' : 'high'] ||
 const ALIAS = { q: 'k' }; // sounds this mouth was never taught
 
 export function utter(M, plan, voice, melody, RATE, segs) {
-  const { units, sound } = M, lead = 25, unit = (g, v) => units[(ALIAS[g.ipa] || g.ipa) + '|' + v] || null;
+  const { units, sound } = M, lead = 25, unit = (g, v, end = '') => units[(ALIAS[g.ipa] || g.ipa) + '|' + v + end] || null;
   // a doubled consonant is one long one
   const ph = []; for (const p of plan) { const q = ph[ph.length - 1]; if (q && !p.g.v && q.g.id === p.g.id) q.d += p.d; else ph.push(p); }
   const puffOf = (u) => { const m = u[6].find((x) => x >= u[3] * HOP); return m === undefined ? 0 : (m / HOP - u[3]) * STEP; }; // how long before the voice comes in
@@ -45,7 +46,8 @@ export function utter(M, plan, voice, melody, RATE, segs) {
     if (p.g.v) {
       p.A = q && !q.g.v ? unit(q.g, p.g.q) : null; p.B = r && !r.g.v ? unit(r.g, p.g.q) : null; if (!p.A && !p.B) p.A = unit({ ipa: 'm' }, p.g.q);
       if (p.A && q && q.g.manner === 'stop' && !q.g.voiced) { p.puff = Math.min(60, puffOf(p.A)); p.d += p.puff * .75; }
-      if (!r) p.d += 90;
+      p.E = !r && q && !q.g.v && p.A ? unit(q.g, p.g.q, '$') : null; // the last sound of a word
+      if (p.E) { q.R = p.E; p.d = Math.max(p.d + 90, (p.E[4] - p.E[3]) * STEP * .8); } else if (!r) p.d += 90;
     }
     if (!q && p.g.manner === 'stop') p.d = Math.min(p.d, p.g.voiced ? 45 : 15);
     p.t0 = t; t += p.d; p.t1 = t;
@@ -58,6 +60,7 @@ export function utter(M, plan, voice, melody, RATE, segs) {
   const after = (p, m) => p.A[3] + still((m - p.t0) / STEP * hurry(p, p.A), Math.max(p.puff / STEP + 5, (p.A[4] - p.A[3]) * .6));
   const before = (p, m) => p.B[4] - still(Math.max(0, p.t1 - m) / STEP * hurry(p, p.B), (p.B[4] - p.B[3]) * .5);
   const vowel = (p, m, w, out) => {
+    if (p.E) { out.push([p.E, p.E[3] + (m - p.t0) / (p.t1 - p.t0) * (p.E[4] - p.E[3]), w]); return; }
     const u = (m - p.t0) / (p.t1 - p.t0), k = p.A && p.B ? S((u - .38 - p.puff / (p.t1 - p.t0) * .5) / .3) : p.A ? 0 : 1;
     if (k < 1) out.push([p.A, after(p, m), w * (1 - k)]); if (k > 0) out.push([p.B, before(p, m), w * k]);
   };
@@ -69,7 +72,7 @@ export function utter(M, plan, voice, melody, RATE, segs) {
       for (const [n, d] of [[q, m - p.t0], [r, p.t1 - m]]) if (n && n.g.v && d < 45) { const w = .5 * (1 - S(d / 45)); own -= w; vowel(n, n === q ? n.t1 : n.t0, w, out); }
       vowel(p, c, own, out);
       const u = Math.max(0, Math.min(1, (m - p.t0) / p.d)), final = i >= ph.length - 2 && !(r && r.g.v);
-      g = (p.stressed ? 1 : .78) * (1 - (final ? .7 : .15) * u ** (final ? 1.3 : 2));
+      g = (p.stressed ? 1 : .78) * (p.E ? 1 : 1 - (final ? .7 : .15) * u ** (final ? 1.3 : 2));
       return { p, out, g, nose: p.g.nasal ? Math.min(1, .3 + u * 2) : 0 };
     }
     if (p.g.ipa === 'ʔ' || !p.L && !p.R) return { p, out, g: 0, nose: 0 };
@@ -80,7 +83,7 @@ export function utter(M, plan, voice, melody, RATE, segs) {
     if (u > 1) g = Math.exp(-(m - p.t1) / 22);
     return { p, out, g, nose: 0 };
   };
-  const gate = (m) => Math.max(0, Math.min(1, (m - lead + 5) / 18)) * (last.g.v || !release ? S((t + 15 - m) / (last.g.v ? 230 : 60)) : S((t + release - m) / 40));
+  const gate = (m) => Math.max(0, Math.min(1, (m - lead + 5) / 18)) * (last.E ? S((t + 15 - m) / 40) : last.g.v || !release ? S((t + 15 - m) / (last.g.v ? 230 : 60)) : S((t + release - m) / 40));
 
   // --- the sound: overlapping slices, one for every turn of the folds, or one every few ms where there is only air ---
   const rate = LOW * voice.tract / M.tract, N = Math.ceil(total / 1000 * rate), out = new Float32Array(N + 2000), nose = new Float32Array(Math.ceil(N / 256) + 9);
