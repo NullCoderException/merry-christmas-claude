@@ -11,6 +11,7 @@
 import { Rng } from './rng.js';
 import { makeWorld } from './world.js';
 import { Grammar } from './grammar.js';
+import { Kinds } from './kinds.js';
 import { CONCEPTS, CI, CORE, N, INVENTIONS } from './concepts.js';
 import {
   SEG, ID, Forms, parse, isV, syllables, sayable, stressIndex, formDistance, applyRule, RULES, ruleTouches, nuclei,
@@ -45,7 +46,7 @@ export { SHAPES };
 export class Island {
   constructor(seed, options = {}) {
     this.seed = seed;
-    this.opt = { contact: 1, soundChange: 1, learning: 1, innovation: 1, grammar: 1, ...options };
+    this.opt = { contact: 1, soundChange: 1, learning: 1, innovation: 1, grammar: 1, kinds: 1, ...options };
     this.rng = new Rng(seed + '/life');
     this.world = makeWorld(seed);
     this.year = 0;
@@ -72,6 +73,7 @@ export class Island {
     this.visit = null;             // somebody from outside, see visit.js
     this.scratch = new Float64Array(SEG.length);
     this.grammar = this.opt.grammar ? new Grammar(this) : null;
+    this.kinds = this.opt.kinds ? new Kinds(this) : null;
     this.start();
   }
 
@@ -127,7 +129,7 @@ export class Island {
     const { rng } = this;
     const p = {
       id: this.people.length, born: this.year, died: -1, v: v.id, home: v.id, parents: a ? [a.id, b ? b.id : -1] : null, name: -1, nameLex: null, coined: 0,
-      lex: new Int32Array(N * K), wt: new Float32Array(N * K), bits: 0, spouse: -1, charm: .6 + rng.float() * .9, palette: null, old: null, kids: 0,
+      lex: new Int32Array(N * K), wt: new Float32Array(N * K), bits: 0, spouse: -1, charm: .6 + rng.float() * .9, palette: null, old: null, kids: 0, gram: null, kinds: null,
     };
     this.people.push(p);
     v.people.push(p);
@@ -207,14 +209,8 @@ export class Island {
     const live = [...v.lexemes];
     if (live.length > 45 || !p.palette) {
       // By now there are words to sound like: graft the head of one to the tail of another.
-      for (let t = 0; t < 30 && live.length > 4; t++) {
-        const a = this.segs(rng.pick(live)), b = this.segs(rng.pick(live));
-        const na = nuclei(a), nb = nuclei(b);
-        const cut = na[0], cut2 = nb[nb.length > 1 && rng.chance(.7) ? nb.length - 2 : nb.length - 1];
-        const out = [...a.slice(0, cut), ...b.slice(cut2)];
-        if (out.length < 6 && rng.chance(.35)) out.unshift(...a.slice(0, cut + 1));
-        if (out.length >= 2 && out.length <= 7 && sayable(out) && (syllables(out) > 1 || rng.chance(.4))) return { segs: out, how: 'coined' };
-      }
+      const segs = this.graft(live, rng);
+      if (segs) return { segs, how: 'coined' };
     }
     const pal = p.palette || (p.palette = this.babble());
     for (;;) {
@@ -226,6 +222,18 @@ export class Island {
       }
       if (sayable(out)) return { segs: out, how: 'coined' };
     }
+  }
+
+  graft(live, rng) {
+    for (let t = 0; t < 30 && live.length > 4; t++) {
+      const a = this.segs(rng.pick(live)), b = this.segs(rng.pick(live));
+      const na = nuclei(a), nb = nuclei(b);
+      const cut = na[0], cut2 = nb[nb.length > 1 && rng.chance(.7) ? nb.length - 2 : nb.length - 1];
+      const out = [...a.slice(0, cut), ...b.slice(cut2)];
+      if (out.length < 6 && rng.chance(.35)) out.unshift(...a.slice(0, cut + 1));
+      if (out.length >= 2 && out.length <= 7 && sayable(out) && (syllables(out) > 1 || rng.chance(.4))) return out;
+    }
+    return null;
   }
 
   // Bend foreign sounds to the ones this village already has.
@@ -504,6 +512,7 @@ export class Island {
       yield;
     }
     if (this.grammar) for (const v of live) if (v.ended < 0) { this.grammar.year(v); yield; }
+    if (this.kinds) { for (const v of live) if (v.ended < 0) { this.kinds.year(v); yield; } this.kinds.contacts(live.filter((v) => v.ended < 0)); }
     const now = this.villages.filter((v) => v.ended < 0);
     if (this.opt.contact) { this.contacts(now); yield; }
     if (this.opt.soundChange) for (const v of now) this.soundChange(v);
@@ -560,7 +569,7 @@ export class Island {
         }
       }
     }
-    p.lex = p.wt = p.gram = null;
+    p.lex = p.wt = p.gram = p.kinds = null;
     p.palette = null;
   }
 
@@ -609,6 +618,7 @@ export class Island {
     b.people.push(p);
     p.v = b.id;
     if (this.grammar) this.grammar.move(p, b);
+    if (this.kinds) this.kinds.move(p, b);
     p.bits = b.people[this.rng.int(b.people.length)].bits;
     for (let i = 0; i < N * K; i++) {
       if (p.wt[i] <= 0) continue;
@@ -733,6 +743,7 @@ export class Island {
       }
     }
     if (this.grammar) this.grammar.after(v, rule, marked, id);
+    if (this.kinds) this.kinds.shift(v, rule, id);
     v.done.push(id);
     if (v.stress === 'penult' && /loss of final short/.test(rule.name)) v.stress = 'final';
     else if (v.stress === 'final' && this.rng.chance(.12)) v.stress = 'penult';
@@ -747,17 +758,20 @@ export class Island {
     for (let t = 0; t < 2; t++) {
       const l = list[rng.int(list.length)];
       if (!l) return;
-      const s = this.segs(l), n = syllables(s);
-      if (n < 3 && s.length < 7) continue;
-      if (!rng.chance(n >= 5 ? .8 : n === 4 ? .3 : s.length > 7 ? .2 : .03)) continue;
-      const nu = nuclei(s), st = stressIndex(s, v.stress);
-      const cand = nu.filter((i, k) => i !== st && k > 0 && i > 0);
-      if (!cand.length) continue;
-      const i = rng.pick(cand);
-      const tries = [[...s.slice(0, i), ...s.slice(i + 1)], [...s.slice(0, i - 1), ...s.slice(i + 1)], [...s.slice(0, i), ...s.slice(i + 2)]];
-      const o = tries.find((q) => sayable(q) && q.length >= 3);
+      const o = this.worn(this.segs(l), v, rng);
       if (o) this.setForm(v, l, o, -2);
     }
+  }
+
+  worn(s, v, rng) {
+    const n = syllables(s);
+    if (n < 3 && s.length < 7) return null;
+    if (!rng.chance(n >= 5 ? .8 : n === 4 ? .3 : s.length > 7 ? .2 : .03)) return null;
+    const st = stressIndex(s, v.stress), cand = nuclei(s).filter((i, k) => i !== st && k > 0 && i > 0);
+    if (!cand.length) return null;
+    const i = rng.pick(cand);
+    const tries = [[...s.slice(0, i), ...s.slice(i + 1)], [...s.slice(0, i - 1), ...s.slice(i + 1)], [...s.slice(0, i), ...s.slice(i + 2)]];
+    return tries.find((q) => sayable(q) && q.length >= 3) || null;
   }
 
   // --- names, places, sayings ----------------------------------------------
@@ -990,6 +1004,7 @@ export class Island {
       for (let i = 0; i < N * K; i++) if (p.wt[i] > .05) { if (this.lexV[p.lex[i]] === v.id) p.lex[i] = carry(p.lex[i]); } else p.wt[i] = 0;
     }
     if (this.grammar) this.grammar.split(v, u, group);
+    if (this.kinds) this.kinds.split(v, u, group);
     for (const pr of v.names) if (pr.alive && rng.chance(.7)) {
       const q = { ...pr, id: this.proverbs.length, v: u.id, from: pr.id, since: this.year, ls: pr.ls.map(carry) };
       for (const l of q.ls) this.lexemes[l].keep = true;

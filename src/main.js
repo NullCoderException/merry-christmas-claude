@@ -13,6 +13,8 @@ import { Ear } from './ui/audio.js';
 import { Ashore } from './ashore.js';
 import { without } from './castaway.js';
 import { pack, unpack, replay } from './sim/visit.js';
+import { IDEAS } from './sim/kinds.js';
+import { ideaOf } from './kinds.js';
 
 const $ = (id) => document.getElementById(id);
 const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -53,7 +55,7 @@ async function settle(seed, year = 0, visit = null) {
   const painted = await paintTerrain(island.world);
   if (mine !== app.arrival) return;
   const h = new History(island);
-  Object.assign(app, { island, h, t: 0, focus: -1, view: ['island'], trail: [], eventAt: 0, endingAt: 0, saidAt: 0, seed, want: year, painted, visiting: visit, code: visit ? visit.code : '', visitAt: 0 });
+  Object.assign(app, { island, h, t: 0, focus: -1, view: ['island'], trail: [], eventAt: 0, endingAt: 0, kindAt: 0, saidAt: 0, seed, want: year, painted, visiting: visit, code: visit ? visit.code : '', visitAt: 0 });
   sheet.setWorld(h); sheet.foundAt = -1;
   map.setWorld(island, h, painted);
   river.setWorld(island, h);
@@ -122,6 +124,9 @@ function skipTo(t) {
   while (app.visitAt < w.length && w[app.visitAt].y <= t) app.visitAt++;
   app.endingAt = 0;
   while (app.endingAt < g.length && g[app.endingAt].y <= t) app.endingAt++;
+  const k = app.island.kinds ? app.island.kinds.events : [];
+  app.kindAt = 0;
+  while (app.kindAt < k.length && k[app.kindAt].y <= t) app.kindAt++;
   $('caption').classList.remove('on');
 }
 
@@ -173,7 +178,8 @@ function mapView() {
   if (focus >= 0) {
     if (app.famAt !== focus + ':' + Math.floor(app.island.past / 50)) { app.famAt = focus + ':' + Math.floor(app.island.past / 50); app.fam = sheet.families(focus, t); }
     const cls = (v) => { const l = h.usual(v, focus, t); return l ? app.fam.get(h.root(l)) ?? -1 : -1; };
-    return { key: 'c' + focus, classOf: cls, strength: .5, selected, label: (v) => { const l = h.usual(v, focus, t); return l ? { main: h.word(l, t), sub: h.villageName(v, t), word: true, cls: cls(v), l } : { main: h.villageName(v, t) || '·' }; } };
+    const I = ideaOf(focus), E = sheet.kinds.e, pics = (v) => (I && E.k ? E.split(v, I, t).map((r) => [I.id, I.sorts[r.sorts[0]].id, E.color(r.w), r.w]) : null);
+    return { key: 'c' + focus, classOf: cls, strength: .5, selected, label: (v) => { const l = h.usual(v, focus, t); return l ? { main: h.word(l, t), sub: h.villageName(v, t), word: true, cls: cls(v), l, pics: pics(v) } : { main: h.villageName(v, t) || '·' }; } };
   }
   const L = new Map();
   for (const x of h.languages(t)) for (const v of x.villages) L.set(v.id, x.id);
@@ -189,6 +195,7 @@ function chatter(dt) {
   let lo = 0, hi = s.length / 8;
   while (lo < hi) { const m = (lo + hi) >> 1; if (s[m * 8] < y) lo = m + 1; else hi = m; }
   if (app.close && app.t > 40) { app.close = false; map.fit(false); }
+  if (which(y)) return;
   let n = 0;
   while (lo + n < s.length / 8 && s[(lo + n) * 8] === y) n++;
   if (!n) return;
@@ -205,6 +212,25 @@ function chatter(dt) {
     at.pan = Math.max(-.8, Math.min(.8, at.pan + (who * 37 % 21 - 10) / 25)); // not all standing on the same spot
     if (!ear.playing || app.quietUntil === undefined || performance.now() > app.quietUntil) ear.say([{ segs: i.forms.get(form), stress: V.stress, who: { id: who, age: y - p.born }, at }], { soft: .85, over: true });
   }
+}
+
+// Now and then, and oftener if you have asked, somebody says which one they mean.
+// What they mean is drawn, not translated.
+function which(y) {
+  const k = app.island.kinds, I = app.focus >= 0 ? ideaOf(app.focus) : null;
+  if (!k || (app.focus >= 0 && !I) || Math.random() > (I ? .8 : .16)) return false;
+  const s = k.said, all = [];
+  let lo = 0, hi = s.length / 7;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (s[m * 7] < y - 4) lo = m + 1; else hi = m; }
+  for (let j = lo * 7; j < s.length && s[j] <= y; j += 7) if (s[j + 6] && (!I || k.words[s[j + 3]].k === I.k) && app.h.alive(app.island.villages[s[j + 1]], app.t)) all.push(j);
+  if (!all.length) return false;
+  const [at, v, who, w, form, sort] = s.slice(all[Math.floor(Math.random() * all.length)]), V = app.island.villages[v], idea = IDEAS[k.words[w].k], segs = k.forms.get(form);
+  map.say(V, spell(segs), '', '#ffffff', false, [idea.id, idea.sorts[sort].id, sheet.kinds.e.color(w)]);
+  if (app.voiceClock <= 0 && (!ear.playing || app.quietUntil === undefined || performance.now() > app.quietUntil)) {
+    app.voiceClock = 1.4 + Math.random() * 1.9;
+    ear.say([{ segs, stress: V.stress, who: { id: who, age: at - app.island.people[who].born }, at: map.place(V) }], { soft: .85, over: true });
+  }
+  return true;
 }
 
 function roads(dt) {
@@ -231,6 +257,12 @@ function endings() {
   }
 }
 
+// One word stops being enough, or is enough again.
+function finer() {
+  const k = app.island.kinds;
+  while (k && app.kindAt < k.events.length && k.events[app.kindAt].y <= app.t) { const s = sheet.kinds.line(k.events[app.kindAt++]); if (s) caption(s[0], s[1]); }
+}
+
 // News of the stranger's words.
 function aftermath() {
   const x = app.island.visit;
@@ -239,7 +271,7 @@ function aftermath() {
 
 // Things worth looking up for, said once and quietly.
 function happen() {
-  endings(); aftermath();
+  endings(); finer(); aftermath();
   const i = app.island, e = i.events, { p } = sheet, h = app.h;
   while (app.eventAt < e.length && e[app.eventAt].y <= app.t) {
     const x = e[app.eventAt++], v = x.v !== undefined ? i.villages[x.v] : null, at = Math.max(x.y, 1);
@@ -314,6 +346,11 @@ function label() {
 }
 
 const voiceOf = (v, t, k = 0) => app.h.someone(v, t, k);
+function sayKind(w, t) {
+  const v = app.island.villages[app.island.kinds.words[w].v];
+  app.quietUntil = performance.now() + 2500;
+  ear.say([{ segs: sheet.kinds.e.segs(w, t), stress: v.stress, who: voiceOf(v, t, w) }]);
+}
 function sayWord(l, t, soft) {
   const x = app.island.lexemes[l], v = app.island.villages[x.v];
   app.quietUntil = performance.now() + 2500;
@@ -322,7 +359,7 @@ function sayWord(l, t, soft) {
 
 document.addEventListener('click', (e) => {
   if (!app.island) return;
-  const a = e.target.closest('[data-w],[data-v],[data-p],[data-c],[data-say],[data-go],[data-compare],[data-hearlife],[data-tour],[data-saying],[data-share],[data-leave],[data-guess],[data-option],[data-sayopt],[data-marker],[data-need],[data-sounds],[data-land],[data-unvisit]');
+  const a = e.target.closest('[data-w],[data-v],[data-p],[data-c],[data-say],[data-go],[data-compare],[data-hearlife],[data-tour],[data-saying],[data-share],[data-leave],[data-guess],[data-option],[data-sayopt],[data-marker],[data-need],[data-sounds],[data-land],[data-unvisit],[data-kind]');
   if (!a) return;
   const d = a.dataset, i = app.island;
   if (d.say) return sayWord(+d.say, +d.t);
@@ -335,6 +372,7 @@ document.addEventListener('click', (e) => {
   }
   if (d.marker) return open(['marker', ...d.marker.split(',').map(Number)]);
   if (d.need) return open(['need', +d.need]);
+  if (d.kind) { const w = +d.kind, x = i.kinds.words[w]; sayKind(w, Math.max(app.t, x.year)); return open(['kind', w]); }
   if (d.w) { sayWord(+d.w, Math.max(app.t, i.lexemes[+d.w].year)); return open(['word', +d.w]); }
   if (d.v) return open(['village', +d.v]);
   if (d.p) return open(['person', +d.p]);
