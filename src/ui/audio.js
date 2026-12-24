@@ -1,8 +1,9 @@
 // Everything you can hear: the sea, faintly, and people.
 import { synth, makeVoice, phrasing, RATE } from '../voice/synth.js';
+import { loadMouths } from '../voice/mouth.js';
 
 export class Ear {
-  constructor() { this.on = true; this.token = 0; }
+  constructor() { this.on = true; this.token = 0; this.ready = false; this.mouths = loadMouths().then(() => { this.ready = true; }); }
   wake() {
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {}); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -80,6 +81,11 @@ export class Ear {
     if (!this.ctx || !items.length) return;
     if (!over) this.hush();
     const mine = this.token, c = this.ctx;
+    if (!this.ready) { // the first words wait for the mouths to arrive, but not for ever
+      if (over) return;
+      Promise.race([this.mouths, new Promise((ok) => setTimeout(ok, 8000))]).then(() => { this.ready = true; if (mine === this.token) this.say(items, { step, done, soft, over, phrase }); });
+      return;
+    }
     let at = c.currentTime + .04;
     this.playing = this.playing || [];
     const line = phrase ? phrasing(items.length) : null;

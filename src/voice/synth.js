@@ -5,6 +5,7 @@
 
 import { SEG, stressIndex } from '../sim/phonology.js';
 import { Tract, SHAPE, TUBE_RATE } from './tract.js';
+import { mouthFor, utter } from './mouth.js';
 
 export const RATE = TUBE_RATE;
 const FRAME = 220;               // samples between updates, about 5 ms
@@ -148,10 +149,40 @@ export function phrasing(n) {
   return Array.from({ length: n }, (_, i) => ({ end: i === n - 1 ? 'rest' : i === half ? 'hang' : 'on', level: 1.06 - .16 * i / n, slow: i === n - 1 ? 1.14 : i === half ? 1.12 : 1, gap: i === half ? .24 : i === n - 1 ? 0 : -.02 }));
 }
 
+function settle(out) {
+  const N = out.length;
+  // Level by how loud it sounds, not by its sharpest hiss, so that voices match.
+  const W = 882, loud = [];
+  for (let i = 0; i + W <= N; i += W) { let e = 0; for (let j = i; j < i + W; j++) e += out[j] * out[j]; loud.push(Math.sqrt(e / W)); }
+  loud.sort((a, b) => a - b);
+  const top = loud[Math.floor(loud.length * .85)] || 0;
+  // ...and round off whatever still sticks out, as a k or a t will.
+  if (top > 0) for (let i = 0; i < N; i++) { const y = out[i] * .27 / top, a = Math.abs(y); out[i] = a < .5 ? y : Math.sign(y) * (.5 + .3 * Math.tanh((a - .5) / .3)); }
+  return out;
+}
+
+// The melody of a word: pitch against time, as a multiple of the speaker's own.
+function tune(phones, segs, voice, tone, lead, t) {
+  const { end = 'rest', level = 1 } = tone || {};
+  const sp = phones.find((p) => p.stressed) || phones[0], peak = (sp.t0 + sp.t1) / 2;
+  // A few places the voice passes through, joined smoothly. No two words do it quite alike.
+  const odd = segs.reduce((x, y) => Math.imul(x ^ y, 16777619) >>> 0, voice.seed >>> 0), o1 = (odd >>> 8 & 255) / 255 - .5, o2 = (odd >>> 16 & 255) / 255 - .5;
+  const by = { rest: [.98 + .06 * o2, 1.25 + .14 * o1, .72], on: [.88 + .06 * o2, 1.12 + .16 * o1, 1.03 + .12 * o2], hang: [.9, .95 + .08 * o1, 1.27 + .1 * o2] }[end];
+  const crest = peak + (end === 'on' ? 45 : 5) + 40 * o2, knots = [[lead - 10, by[0]], [Math.max(lead + 40, Math.min(t - 60, crest)), by[1]], [t - (end === 'hang' ? 40 : 15), by[2]]];
+  return (m) => {
+    let y = knots[2][1];
+    if (m < knots[0][0]) y = knots[0][1]; else for (let i = 0; i < 2; i++) if (m >= knots[i][0] && m < knots[i + 1][0]) y = knots[i][1] + (knots[i + 1][1] - knots[i][1]) * S((m - knots[i][0]) / (knots[i + 1][0] - knots[i][0]));
+    for (const p of phones) if (!p.g.v && p.g.manner !== 'glide' && p.g.manner !== 'nas' && p.g.manner !== 'lat') { const d = (m - (p.t0 + p.t1) / 2) / 45; y += (p.g.voiced ? -.045 : .025) * Math.exp(-d * d); }
+    return y * level;
+  };
+}
+
 export function synth(segs, { stress = 'penult', voice = makeVoice(null), tone = null } = {}) {
-  const { end = 'rest', level = 1, slow = 1 } = tone || {};
+  const { slow = 1 } = tone || {};
   const phones = plan(segs, stress, voice.pace * slow), T = voice.tract;
   const lead = 25, tail = 90;
+  const pieces = mouthFor(voice);
+  if (pieces) return settle(utter(pieces, phones, voice, (end) => tune(phones, segs, voice, tone, lead, end), RATE, segs));
   let t = lead;
   for (const p of phones) { p.t0 = t; t += p.d; p.t1 = t; }
   const total = t + tail, frames = Math.ceil(total * RATE / 1000 / FRAME);
@@ -224,18 +255,7 @@ export function synth(segs, { stress = 'penult', voice = makeVoice(null), tone =
   // Voicing dies away and swells more slowly than frames flick by.
   for (let f = 1; f < frames; f++) av[f] = av[f] > av[f - 1] ? Math.min(av[f], av[f - 1] + .26) : Math.max(av[f], av[f - 1] - .2);
 
-  // the tune
-  const sp = phones.find((p) => p.stressed) || phones[0], peak = (sp.t0 + sp.t1) / 2;
-  // A few places the voice passes through, joined smoothly. No two words do it quite alike.
-  const odd = segs.reduce((x, y) => Math.imul(x ^ y, 16777619) >>> 0, voice.seed >>> 0), o1 = (odd >>> 8 & 255) / 255 - .5, o2 = (odd >>> 16 & 255) / 255 - .5;
-  const by = { rest: [.98 + .06 * o2, 1.25 + .14 * o1, .72], on: [.88 + .06 * o2, 1.12 + .16 * o1, 1.03 + .12 * o2], hang: [.9, .95 + .08 * o1, 1.27 + .1 * o2] }[end];
-  const crest = peak + (end === 'on' ? 45 : 5) + 40 * o2, knots = [[lead - 10, by[0]], [Math.max(lead + 40, Math.min(t - 60, crest)), by[1]], [t - (end === 'hang' ? 40 : 15), by[2]]];
-  const pitch = (m) => {
-    let y = knots[2][1];
-    if (m < knots[0][0]) y = knots[0][1]; else for (let i = 0; i < 2; i++) if (m >= knots[i][0] && m < knots[i + 1][0]) y = knots[i][1] + (knots[i + 1][1] - knots[i][1]) * S((m - knots[i][0]) / (knots[i + 1][0] - knots[i][0]));
-    for (const p of phones) if (!p.g.v && p.g.manner !== 'glide' && p.g.manner !== 'nas' && p.g.manner !== 'lat') { const d = (m - (p.t0 + p.t1) / 2) / 45; y += (p.g.voiced ? -.045 : .025) * Math.exp(-d * d); }
-    return y * level;
-  };
+  const pitch = tune(phones, segs, voice, tone, lead, t);
 
   // --- the instrument itself ---
   const N = frames * FRAME, out = new Float32Array(N);
@@ -291,14 +311,7 @@ export function synth(segs, { stress = 'penult', voice = makeVoice(null), tone =
     }
     pv = V; pa = A; ph1 = a1; ph2 = a2;
   }
-  // Level by how loud it sounds, not by its sharpest hiss, so that voices match.
-  const W = 882, loud = [];
-  for (let i = 0; i + W <= N; i += W) { let e = 0; for (let j = i; j < i + W; j++) e += out[j] * out[j]; loud.push(Math.sqrt(e / W)); }
-  loud.sort((a, b) => a - b);
-  const top = loud[Math.floor(loud.length * .85)] || 0;
-  // ...and round off whatever still sticks out, as a k or a t will.
-  if (top > 0) for (let i = 0; i < N; i++) { const y = out[i] * .27 / top, a = Math.abs(y); out[i] = a < .5 ? y : Math.sign(y) * (.5 + .3 * Math.tanh((a - .5) / .3)); }
-  return out;
+  return settle(out);
 }
 
 export function wav(samples, rate = RATE) {
