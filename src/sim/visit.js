@@ -20,18 +20,20 @@ export const GIFTS = ['flute', 'lamp', 'drum', 'pot', 'rope'].map((x) => CI[x]);
 export const canLand = (island, v) => v.ended < 0 && island.world.sites[v.site].env.sea > .45 && v.people.length > 9;
 
 export class Visit {
-  constructor(island, village) {
+  constructor(island, village, version = 2) {
     const v = island.villages[village], { year } = island;
     if (!v || !canLand(island, v)) throw new Error('nowhere to land');
-    Object.assign(this, { i: island, v, came: year, left: -1, stays: false, log: [], marks: [], events: [], over: false, name: null });
+    Object.assign(this, { i: island, v, came: year, left: -1, stays: false, log: [], marks: [], events: [], over: false, name: null, version, told: new Map() });
     const rng = new Rng(`${island.seed}/visit/${year}/${village}`), age = (p) => island.age(p);
     const from = (test) => { const all = v.people.filter((p) => test(age(p)) && !this.company.includes(p)), named = all.filter((p) => p.name >= 0); return named.length ? rng.pick(named) : all.length ? rng.pick(all) : null; };
     this.company = [];
     this.company.push(from((a) => a > 19 && a < 48) || from((a) => a > 14) || v.people[0]);
     this.company.push(from((a) => a > 5 && a < 13) || from((a) => a > 3 && a < 20) || from(() => true));
     this.company.push(from((a) => a > 54) || from((a) => a > 40) || from(() => true));
-    // The thing in the stranger's hands. A boat is what they came in.
-    this.gift = !v.tech.has(CI.boat) ? CI.boat : (() => { const g = GIFTS.filter((c) => !v.tech.has(c)); return g.length ? g[0] : -1; })();
+    // What came ashore with them that nobody here has made: the boat, if they have
+    // none, and a thing or two out of it. (The first visits had only the one.)
+    const boat = v.tech.has(CI.boat) ? [] : [CI.boat], rest = GIFTS.filter((c) => !v.tech.has(c));
+    this.gifts = version === 1 ? [...boat, ...rest].slice(0, 1) : [...boat, ...new Rng(`${island.seed}/wreck/${year}/${village}`).shuffle(rest).slice(0, 2)];
     const p = this.guest = island.makePerson(v, null, null);
     p.guest = true; p.born = year - 27; p.charm = 1;
     island.visit = this;
@@ -54,6 +56,7 @@ export class Visit {
   ask(who, c) {
     this.log.push(['a', who, c]);
     const l = this.best(who, c);
+    if (l && !this.told.has(c)) this.told.set(c, l);
     if (l) this.i.learn(this.guest, c, l, .3);
     return l;
   }
@@ -63,6 +66,7 @@ export class Visit {
     this.log.push(['g', who, c, [pointed]]);
     const { i, guest } = this, s = this.company[who], l = this.best(who, c);
     if (!l) return 0;
+    if (!this.told.has(c)) this.told.set(c, l);
     if (pointed === c) { i.align(s, c, l, .04); i.learn(guest, c, l, .3); i.align(guest, c, l, .05); } else {
       for (let k = c * K; k < c * K + K; k++) if (s.lex[k] === l) s.wt[k] *= .86;
       i.learn(guest, c, l, .3);
@@ -129,14 +133,19 @@ export class Visit {
       made = 1; guest.coined++;
     }
     const x = i.lexemes[l], coined = x.how === 'stranger';
-    const again = kind === 'gift' && coined && !made; // their own word from this morning, for a second thing
+    const known = this.marks.find((m) => m.root === x.root && m.c === c);
+    if (known && kind) known.kind = kind;
+    const again = kind === 'gift' && coined && !made && !known; // their own word from this morning, for a second thing
     if (again) for (const m of this.marks) if (m.root === x.root) m.any = false;
-    if (!this.marks.some((m) => m.root === x.root && m.c === c) && (made || !this.meant(x.root, c))) {
+    if (!known && (made || !this.meant(x.root, c))) {
       if (!made) (x.spread = x.spread || []).push(i.year, c, guest.id);
       if (!coined || made || again) this.marks.push({ kind: kind || (coined ? 'coined' : 'mistake'), l, root: x.root, c, any: coined && !again, form, said: segs.slice(), track: [], usual: new Map(), at: new Set([v.id]), gone: -1, last: [] });
     }
     return { l, made };
   }
+
+  // How many of the village would have anything to call this?
+  named(c) { const all = this.v.people.filter((p) => p !== this.guest && this.i.age(p) > 5); return all.filter((p) => this.i.best(p, c)).length / all.length; }
 
   // Does anybody on the island already use a relative of this word for c?
   meant(root, c) {
@@ -234,7 +243,7 @@ const wide = (n) => AZ[Math.floor(n / 62)] + AZ[n % 62];
 const OPS = 'nagsce';
 
 export function pack(visit) {
-  let s = '1' + wide(visit.came) + wide(visit.v.id), view = null;
+  let s = visit.version + wide(visit.came) + wide(visit.v.id), view = null;
   for (const [op, who, c, segs = [], seen] of visit.log) {
     if (seen && JSON.stringify(seen) !== view) { view = JSON.stringify(seen); s += AZ[OPS.length * 4] + wide(seen.length) + seen.map(wide).join(''); }
     s += AZ[OPS.indexOf(op) * 4 + who] + wide(c) + (op === 'g' ? wide(segs[0]) : 'nsc'.includes(op) ? AZ[segs.length] + segs.map(put).join('') : '');
@@ -248,8 +257,9 @@ export function unpack(text) {
   const two = () => ch() * 62 + ch();
   const sound = () => { let n; if (text[at] === '_') { at++; n = B + ch(); } else n = ch(); if (!SEG[n]) throw new Error('no such sound'); return n; };
   const idea = () => { const c = two(); if (c >= N) throw new Error('no such idea'); return c; };
-  if (ch() !== 1) throw new Error('another kind of visit');
-  const out = { year: two(), village: two(), log: [] };
+  const version = ch();
+  if (version !== 1 && version !== 2) throw new Error('another kind of visit');
+  const out = { version, year: two(), village: two(), log: [] };
   let view = [];
   while (at < text.length) {
     const k = ch(), op = OPS[k >> 2], who = k & 3;
@@ -270,15 +280,15 @@ export function unpack(text) {
 }
 
 // Do again what somebody did. The island must be standing at the year they came.
-export function replay(island, { village, log }) {
-  const x = new Visit(island, village);
+export function replay(island, { version, village, log }) {
+  const x = new Visit(island, village, version);
   for (const [op, who, c, segs, view] of log) {
     if (x.over) break;
     if (op === 'n') x.call(segs);
     if (op === 'a') x.ask(who, c);
     if (op === 'g') x.answer(who, c, segs[0]);
     if (op === 's') x.say(who, c, segs, view);
-    if (op === 'c' && c === x.gift) x.give(c, segs);
+    if (op === 'c' && x.gifts.includes(c) && !x.v.tech.has(c)) x.give(c, segs);
     if (op === 'e') x.end(who === 1);
   }
   return x;

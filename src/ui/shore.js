@@ -39,12 +39,13 @@ function light(day) {
 // Where things are, as shares of the picture: tall screens, then wide ones.
 const PLACE = {
   mountain: [[.27, .3], [.3, .3]], tree: [[.075, .53], [.12, .6]], house: [[.3, .5], [.27, .56]], sea: [[.8, .5], [.74, .52]], cloud: [[.66, .1], [.58, .13]],
-  gull: [[.45, .22], [.45, .22]], boat: [[.83, .69], [.8, .73]], stone: [[.12, .955], [.17, .9]], fire: [[.17, .83], [.3, .86]], shell: [[.62, .965], [.6, .965]],
-  dog: [[.86, .9], [.72, .9]], flower: [[.07, .74], [.06, .8]], star: [[.76, .13], [.7, .13]], moon: [[.6, .12], [.6, .14]], reed: [[.95, .8], [.93, .84]], heron: [[.92, .665], [.955, .735]], fish: [[.4, .955], [.42, .95]],
+  gull: [[.45, .22], [.45, .22]], boat: [[.83, .69], [.8, .73]], stone: [[.12, .955], [.17, .9]], fire: [[.17, .83], [.3, .86]], shell: [[.6, .978], [.6, .97]],
+  dog: [[.86, .9], [.72, .9]], flower: [[.07, .74], [.06, .8]], star: [[.76, .13], [.7, .13]], moon: [[.6, .12], [.6, .14]], reed: [[.95, .8], [.93, .84]], heron: [[.92, .665], [.955, .735]], fish: [[.45, .965], [.44, .955]],
+  loose0: [[.29, .96], [.67, .8]], loose1: [[.76, .975], [.87, .93]], goat: [[.17, .7], [.19, .73]], eagle: [[.2, .13], [.3, .13]], owl: [[.1, .5], [.12, .6]],
   who0: [[.5, .87], [.5, .92]], who1: [[.69, .88], [.6, .92]], who2: [[.33, .87], [.41, .9]],
 };
-export const THINGS = ['sun', 'moon', 'star', 'cloud', 'mountain', 'sea', 'tree', 'house', 'fire', 'stone', 'shell', 'flower', 'gull', 'fish', 'dog', 'boat', 'reed', 'heron'];
-const SPAN = { sun: .1, moon: .09, star: .07, cloud: .16, mountain: .2, sea: .17, tree: .15, house: .17, fire: .13, stone: .12, shell: .08, flower: .09, gull: .1, fish: .1, dog: .13, boat: .2, reed: .13, heron: .12 }; // reach of each, in heights of the picture
+export const THINGS = ['sun', 'moon', 'star', 'cloud', 'mountain', 'sea', 'tree', 'house', 'fire', 'stone', 'shell', 'flower', 'gull', 'fish', 'dog', 'boat', 'reed', 'heron', 'flute', 'lamp', 'drum', 'pot', 'rope', 'goat', 'eagle', 'owl'];
+const SPAN = { sun: .1, moon: .09, star: .07, cloud: .16, mountain: .2, sea: .17, tree: .15, house: .17, fire: .13, stone: .12, shell: .08, flower: .09, gull: .1, fish: .1, dog: .13, boat: .2, reed: .13, heron: .12, flute: .11, lamp: .1, drum: .11, pot: .11, rope: .1, goat: .12, eagle: .13, owl: .09 }; // reach of each, in heights of the picture
 
 const MIDDLE = { tree: .1, house: .045, fire: .03, dog: .01 }; // the middle of a thing, above where it stands
 
@@ -53,7 +54,7 @@ export class Shore {
 
   // stand: { world, hAt, site, env, tech(c) }
   async set(stand) {
-    this.stand = stand; this.look = null; this.labels.clear(); this.marks = []; this.held = null;
+    this.stand = stand; this.look = null; this.labels.clear(); this.marks = []; this.held = null; this.mine = null; this.thoughts = [];
     await this.resize();
   }
 
@@ -71,9 +72,12 @@ export class Shore {
 
   at(k) {
     if (k === 'sun') { const s = cl(this.day / .84); return [this.w * (this.tall ? .97 - .4 * s : .9 - .3 * s) * (.55 + .45 * 1), this.horizon * (1.02 - Math.sin(Math.min(1, s * .93 + .09) * Math.PI) * .84)]; }
+    if (this.loose && this.loose.includes(k)) return this.at('loose' + this.loose.indexOf(k));
     const p = PLACE[k][this.tall ? 0 : 1], q = [p[0] * this.w, p[1] * this.sh];
     if (k === 'mountain' && this.peak) return [this.peak[0], this.peak[1] + this.sh * .05];
     if (k === 'house' || k === 'tree') q[1] = this.top(q[0]) + this.sh * (k === 'tree' ? .012 : .05);
+    if (k === 'owl') { const [x, y] = this.at('tree'); return [x + this.sh * .035, y - this.sh * (this.tall ? .085 : .11)]; }
+    if (k === 'eagle') { q[0] += Math.sin(this.t * .13) * this.w * .1; q[1] += Math.cos(this.t * .13) * this.sh * .02; }
     if (k === 'gull') { q[0] += Math.sin(this.t * .21) * this.w * .16; q[1] += Math.sin(this.t * .37) * this.sh * .035; }
     if (k === 'cloud') q[0] += Math.sin(this.t * .012) * this.w * .1;
     return q;
@@ -81,10 +85,11 @@ export class Shore {
 
   // What is here to be pointed at, at this hour.
   things() {
-    const { day, stand } = this, { env } = stand;
+    const { day, stand } = this, { env } = stand, here = (k) => !!this.loose && this.loose.includes(k), rare = (k) => !!this.rare && this.rare.includes(k);
     return THINGS.filter((k) => ({
       sun: day < .84, moon: day > .86, star: day > .9, cloud: day < .9, gull: day < .84, flower: day < .9, dog: true, reed: env.marsh > .3, heron: env.marsh > .3 && day < .86, house: true,
       fish: day > .2 && day < .86, shell: day < .92, stone: true, tree: true, mountain: !!this.peak,
+      flute: here(k), lamp: here(k), drum: here(k), pot: here(k), rope: here(k), goat: rare('goat'), eagle: rare('eagle') && day < .86, owl: rare('owl') && day > .9,
     })[k] ?? true);
   }
 
@@ -224,16 +229,19 @@ export class Shore {
     this.tinted(g, L, 'beach', this.beach);
     // things that stand about, far to near
     const c = this.things(), has = (k) => c.includes(k);
-    if (has('gull')) this.gulls(g, t);
     this.lit = L.all;
+    if (has('gull')) this.gulls(g, t); if (has('eagle')) this.eagle(g, t);
     g.save();
-    this.houses(g, t, night); this.oak(g, t);
+    this.houses(g, t, night); this.oak(g, t); if (has('owl')) this.owl(g, t); if (has('goat')) this.goat(g, t);
     if (has('heron')) this.heron(g, t); if (has('reed')) this.reeds(g, t); if (has('flower')) this.flowers(g, t);
     this.wreck(g);
     this.stone(g); if (has('shell')) this.shell(g); if (has('fish')) this.fish(g);
+    for (const k of this.loose || []) if (!this.held || this.held.c !== CI[k]) this.flotsam(g, k, t);
     this.dog(g, t); this.fire(g, t, night);
+    for (const b of this.thoughts) if (b.k && !b.pic) this.sketch(b); // before anybody is standing in the way
     for (const p of this.people.slice().sort((a, b) => this.at('who' + a.k)[1] - this.at('who' + b.k)[1])) this.figure(g, p, dt, t, night);
     g.restore();
+    if (this.mine) this.pointing(g, dt);
     if (this.held) this.holding(g, t);
     // a warm pool round the fire at night
     if (night > 0) {
@@ -367,6 +375,24 @@ export class Shore {
     g.strokeStyle = this.k(B); g.lineWidth = s * .11; g.beginPath(); g.moveTo(x - s * .02, y + s * .2); g.lineTo(x - s * .02, y + s * .57); g.stroke(); g.fillStyle = this.k(A); g.beginPath(); g.ellipse(x - s * .14, y - s * .56, s * .28, s * .24, 0, 0, TAU); g.fill(); g.fillStyle = this.k([224, 200, 168]); g.beginPath(); g.ellipse(x - s * .37, y - s * .48, s * .2, s * .12, .12, 0, TAU); g.fill(); g.fillStyle = this.k([34, 26, 34]); g.beginPath(); g.arc(x - s * .55, y - s * .52, s * .055, 0, TAU); g.arc(x - s * .25, y - s * .62, s * .038, 0, TAU); g.fill();
     g.fillStyle = this.k(B); g.beginPath(); g.moveTo(x - s * .08, y - s * .78); g.quadraticCurveTo(x + s * .22, y - s * .86, x + s * .16, y - s * .42); g.quadraticCurveTo(x + s * .02, y - s * .46, x - s * .08, y - s * .78); g.fill();
   }
+  eagle(g, t) {
+    const [x, y] = this.at('eagle'), s = this.sh * .05, f = Math.sin(t * .8) * .05; g.save(); g.translate(x, y); g.rotate(Math.sin(t * .13) * .18);
+    g.fillStyle = this.k([84, 62, 54]); g.beginPath(); g.moveTo(0, -s * .1); g.quadraticCurveTo(-s * .6, -s * (.34 + f), -s * 1.3, -s * (.2 + f)); for (let k = 0; k < 5; k++) g.lineTo(-s * (1.42 - k * .1), -s * (.1 - k * .07 + f)), g.lineTo(-s * (1.22 - k * .1), -s * (.04 - k * .05 + f)); g.quadraticCurveTo(-s * .4, s * .14, 0, s * .16); g.quadraticCurveTo(s * .4, s * .14, s * .82, s * (.16 - f)); for (let k = 4; k >= 0; k--) g.lineTo(s * (1.22 - k * .1), -s * (.04 - k * .05 + f)), g.lineTo(s * (1.42 - k * .1), -s * (.1 - k * .07 + f)); g.lineTo(s * 1.3, -s * (.2 + f)); g.quadraticCurveTo(s * .6, -s * (.34 + f), 0, -s * .1); g.fill();
+    g.beginPath(); g.ellipse(0, s * .06, s * .15, s * .34, 0, 0, TAU); g.fill(); g.fillStyle = this.k([236, 230, 214]); g.beginPath(); g.moveTo(-s * .07, s * .3); g.lineTo(-s * .2, s * .62); g.lineTo(s * .2, s * .62); g.lineTo(s * .07, s * .3); g.fill(); g.beginPath(); g.ellipse(0, -s * .27, s * .1, s * .14, 0, 0, TAU); g.fill(); g.fillStyle = this.k([236, 178, 74]); g.beginPath(); g.moveTo(-s * .05, -s * .38); g.lineTo(s * .02, -s * .5); g.lineTo(s * .06, -s * .37); g.fill(); g.restore();
+  }
+  owl(g, t) {
+    const [x, y] = this.at('owl'), s = this.sh * .032, turn = Math.sin(t * .5) * s * .12, blink = (t * .2) % 1 < .04 ? .15 : 1; g.fillStyle = this.k([170, 134, 104]); g.beginPath(); g.ellipse(x, y + s * .3, s * .56, s * .82, 0, 0, TAU); g.fill(); g.fillStyle = this.k([232, 212, 180]); g.beginPath(); g.ellipse(x, y + s * .5, s * .34, s * .52, 0, 0, TAU); g.fill(); g.strokeStyle = this.k([130, 96, 80]); g.lineWidth = s * .07; for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(x, y + s * (.2 + k * .24), s * .16, .3, Math.PI - .3); g.stroke(); }
+    g.fillStyle = this.k([190, 154, 120]); g.beginPath(); g.moveTo(x - s * .56, y - s * .95); g.quadraticCurveTo(x, y - s * .6, x + s * .56, y - s * .95); g.quadraticCurveTo(x + s * .72, y - s * .02, x, y + s * .06); g.quadraticCurveTo(x - s * .72, y - s * .02, x - s * .56, y - s * .95); g.fill(); for (const e of [-1, 1]) { g.fillStyle = 'rgba(255,214,110,.95)'; g.beginPath(); g.ellipse(x + e * s * .25 + turn, y - s * .42, s * .2, s * .2 * blink, 0, 0, TAU); g.fill(); g.fillStyle = '#1c1620'; g.beginPath(); g.ellipse(x + e * s * .25 + turn * 1.4, y - s * .42, s * .1, s * .1 * blink, 0, 0, TAU); g.fill(); } g.fillStyle = this.k([110, 80, 70]); g.beginPath(); g.moveTo(x + turn - s * .07, y - s * .3); g.lineTo(x + turn + s * .07, y - s * .3); g.lineTo(x + turn, y - s * .12); g.fill();
+  }
+  goat(g, t) {
+    const [x, y] = this.at('goat'), s = this.sh * .055, chew = Math.sin(t * 5) * (Math.sin(t * .6) > -.2 ? .02 : 0), C = [232, 224, 208], D = [168, 150, 144]; this.shadow(g, x, y + s * .62, s * .75, .26);
+    g.lineCap = 'round'; g.lineWidth = s * .11; for (const [u, c] of [[-.34, D], [.42, D], [-.22, C], [.54, C]]) { g.strokeStyle = this.k(c); g.beginPath(); g.moveTo(x + u * s, y + s * .1); g.lineTo(x + u * s, y + s * .56); g.stroke(); }
+    g.fillStyle = this.k(C); g.beginPath(); g.moveTo(x - s * .5, y - s * .2); g.quadraticCurveTo(x + s * .1, y - s * .44, x + s * .66, y - s * .2); g.quadraticCurveTo(x + s * .78, y + s * .2, x + s * .5, y + s * .24); g.quadraticCurveTo(x, y + s * .36, x - s * .42, y + s * .2); g.fill(); g.beginPath(); g.moveTo(x + s * .66, y - s * .2); g.lineTo(x + s * .86, y - s * .38); g.lineTo(x + s * .72, y - s * .04); g.fill();
+    g.beginPath(); g.moveTo(x - s * .5, y + s * .12); g.lineTo(x - s * .78, y - s * .5); g.lineTo(x - s * .5, y - s * .62); g.lineTo(x - s * .2, y - s * .2); g.fill(); g.beginPath(); g.ellipse(x - s * .82, y - s * (.52 - chew), s * .27, s * .15, .5 - .9, 0, TAU); g.fill(); g.fillStyle = this.k(D); g.beginPath(); g.moveTo(x - s * .9, y - s * .38); g.lineTo(x - s * .92, y - s * .12); g.lineTo(x - s * .76, y - s * .38); g.fill(); g.beginPath(); g.ellipse(x - s * .5, y - s * .6, s * .15, s * .055, .3, 0, TAU); g.fill(); g.strokeStyle = this.k([112, 92, 84]); g.lineWidth = s * .075; for (const u of [0, .09]) { g.beginPath(); g.moveTo(x - s * (.68 - u), y - s * .66); g.quadraticCurveTo(x - s * (.6 - u), y - s * 1.02, x - s * (.32 - u), y - s * .98); g.stroke(); } g.fillStyle = this.k([32, 26, 34]); g.beginPath(); g.arc(x - s * .82, y - s * .57, s * .035, 0, TAU); g.fill();
+  }
+  // things out of the wreck, lying where the water left them
+  flotsam(g, k, t) { const [x, y] = this.at(k), s = this.sh * .032; this.shadow(g, x, y + s * .5, s * 1.1, .32); g.save(); g.translate(x, y); g.rotate(k === 'flute' ? .32 : k === 'pot' ? .5 : k === 'drum' ? -.16 : 0); GIFT[CI[k]](g, s, (c, a) => this.k(c, a), t); g.restore(); }
+
   fire(g, t, night) {
     const [x, y] = this.at('fire'), s = this.sh * (.045 + .014 * night); g.fillStyle = 'rgba(50,40,52,.45)'; g.beginPath(); g.ellipse(x, y + s * .35, s * 1.15, s * .3, 0, 0, TAU); g.fill();
     for (let k = 0; k < 9; k++) { const a = k * TAU / 9; if (Math.sin(a) > .2) continue; g.fillStyle = this.k([128, 118, 122]); g.beginPath(); g.ellipse(x + Math.cos(a) * s * 1.02, y + s * .36 + Math.sin(a) * s * .26, s * .2, s * .14, 0, 0, TAU); g.fill(); }
@@ -437,6 +463,13 @@ export class Shore {
     p.head = [x, hy0 - hw * 1.3]; p.box = [x - hem, hy0 - hw * 1.2, hem * 2, y - hy0 + hw * 1.2]; void night;
   }
 
+  // Your own arm, held out towards whatever you have chosen.
+  pointing(g, dt) {
+    const m = this.mine; m.t = Math.min(1, (m.t || 0) + dt * 2.6); const [tx, ty] = this.spot(m.k), x0 = this.w * .5 + this.u * .45, y0 = this.h + 30, a = Math.atan2(ty - y0, tx - x0), far = Math.hypot(tx - x0, ty - y0), l = Math.min(far - this.size(m.k) * .8 - this.u * .22, this.foot + this.u * .52) * sm(0, 1, m.t) + Math.sin(this.t * 1.4) * 2, s = this.u * .1, hx = x0 + Math.cos(a) * l, hy = y0 + Math.sin(a) * l; if (l < 20) return;
+    g.save(); g.translate(hx, hy); g.rotate(a); g.lineCap = 'round'; const f = g.createLinearGradient(0, -s, 0, s); f.addColorStop(0, this.k([116, 132, 138])); f.addColorStop(1, this.k([52, 64, 80])); g.fillStyle = f; g.beginPath(); g.moveTo(0, -s * .5); g.lineTo(-l - 60, -s * 1.5); g.lineTo(-l - 60, s * 1.7); g.lineTo(0, s * .62); g.fill(); g.strokeStyle = this.k([210, 196, 164]); g.lineWidth = s * .16; g.beginPath(); g.moveTo(0, -s * .5); g.lineTo(0, s * .62); g.stroke();
+    g.fillStyle = this.k([214, 164, 126]); g.beginPath(); g.ellipse(s * .55, s * .06, s * .62, s * .46, 0, 0, TAU); g.fill(); g.strokeStyle = this.k([214, 164, 126]); g.lineWidth = s * .3; g.beginPath(); g.moveTo(s * .8, -s * .2); g.lineTo(s * 1.85, -s * .22); g.stroke(); g.strokeStyle = this.k([176, 122, 98]); g.lineWidth = s * .24; for (const q of [.08, .3]) { g.beginPath(); g.moveTo(s * 1.02, s * q); g.quadraticCurveTo(s * 1.24, s * (q + .04), s * .9, s * (q + .1)); g.stroke(); } g.restore();
+  }
+
   // The thing you still have with you, in your own two hands at the foot of the picture.
   holding(g, t) {
     const { c, up } = this.held, x = this.w * (this.tall ? .5 : .5), y = this.sh * (this.tall ? .985 : .97) - Math.sin(t * 1.2) * 2 + (1 - (up ?? 1)) * 80, s = this.sh * .075; if (this.held.up === undefined) this.held.up = 0; this.held.up = Math.min(1, this.held.up + .03);
@@ -444,6 +477,31 @@ export class Shore {
     this.lit = mix(this.lit, [255, 236, 206], .75); g.save(); g.translate(x, y); GIFT[c] && GIFT[c](g, s, (q, a) => this.k(q, a), t);
     const skin = [198, 148, 112]; for (const e of [-1, 1]) { g.save(); g.scale(e, 1); const sl = g.createLinearGradient(s, 0, s * 2.6, s * 1.6); sl.addColorStop(0, this.k([92, 108, 118])); sl.addColorStop(1, this.k([44, 54, 70])); g.fillStyle = sl; g.beginPath(); g.moveTo(s * .92, s * .62); g.quadraticCurveTo(s * 1.5, s * 1.6, s * 1.7, s * 4); g.lineTo(s * 4.2, s * 4); g.quadraticCurveTo(s * 3, s * 1.1, s * 1.42, s * .08); g.closePath(); g.fill(); g.fillStyle = this.k(skin); g.beginPath(); g.ellipse(s * .98, s * .3, s * .42, s * .25, .5, 0, TAU); g.fill(); g.strokeStyle = this.k(skin); g.lineWidth = s * .15; g.lineCap = 'round'; for (let k = 0; k < 4; k++) { g.beginPath(); g.moveTo(s * .9, s * (.12 + k * .1)); g.quadraticCurveTo(s * .62, s * (.02 + k * .12), s * .5, s * (.12 + k * .11)); g.stroke(); } g.restore(); }
     g.restore();
+  }
+
+  // --- what somebody takes you to mean -------------------------------------------------
+  // A small picture over their head, cut from the scene itself; or only dots.
+  think(who, k, life = 3) { this.thoughts = this.thoughts.filter((b) => b.who !== who); if (life) this.thoughts.push({ who, k, life, t: 0, pic: null }); }
+  sketch(b) {
+    const [x, y] = this.spot(b.k), r = this.size(b.k) * (b.k === 'sea' ? .6 : .95), c = b.pic = document.createElement('canvas'), { d } = this; c.width = c.height = 160;
+    const q = c.getContext('2d'); q.fillStyle = css(light(this.day).foot); q.fillRect(0, 0, 160, 160); q.drawImage(this.c, (x - r) * d, (y - r) * d, r * 2 * d, r * 2 * d, 0, 0, 160, 160);
+  }
+  bubbles(g, dt) {
+    this.thoughts = this.thoughts.filter((b) => (b.t += dt) < b.life);
+    for (const b of this.thoughts) {
+      const p = this.people.find((q) => q.k === b.who); if (!p || !p.head) continue;
+      const a = Math.min(1, b.t * 4, (b.life - b.t) * 2.5), r = this.u * .17 * (.7 + .3 * sm(0, .3, b.t)), side = p.k === 0 ? -1 : 1, x = Math.max(r + 6, Math.min(this.w - r - 6, p.head[0] + side * this.u * .2)), y = p.head[1] - this.u * .43 + Math.sin(this.t * 1.3) * 1.5;
+      g.globalAlpha = a; g.fillStyle = 'rgba(250,244,228,.95)'; for (const [u, v, z] of [[.17, .02, .026], [.235, -.12, .034]]) { g.beginPath(); g.arc(p.head[0] + side * this.u * u, p.head[1] + this.u * v, this.u * z, 0, TAU); g.fill(); }
+      g.beginPath(); g.arc(x, y, r + 3, 0, TAU); g.fill();
+      if (b.pic) { g.save(); g.beginPath(); g.arc(x, y, r, 0, TAU); g.clip(); g.drawImage(b.pic, x - r, y - r, r * 2, r * 2); g.restore(); } else { g.fillStyle = '#5d6a70'; for (let k = 0; k < 3; k++) { g.beginPath(); g.arc(x + (k - 1) * r * .42, y + Math.sin(this.t * 4 - k) * r * .07, r * .1, 0, TAU); g.fill(); } }
+    }
+    g.globalAlpha = 1;
+  }
+  // Your turn: a small light on each thing in turn, and a ring under the pointer.
+  inviting(g) {
+    if (!this.invite) return; const all = this.things();
+    all.forEach((k, i) => { const a = Math.max(0, Math.sin((this.t * .5 - i / all.length) * TAU)) ** 6; if (a < .03) return; const [x, y] = this.spot(k), r = 11 + 5 * a, f = g.createRadialGradient(x, y, 0, x, y, r); f.addColorStop(0, `rgba(255,248,226,${.95 * a})`); f.addColorStop(.35, `rgba(255,226,170,${.5 * a})`); f.addColorStop(1, 'rgba(255,214,150,0)'); g.fillStyle = f; g.fillRect(x - r, y - r, r * 2, r * 2); });
+    if (this.hover) { const [x, y] = this.spot(this.hover), r = this.size(this.hover); g.strokeStyle = 'rgba(255,248,230,.75)'; g.lineWidth = 1.5; g.beginPath(); g.ellipse(x, y, r * 1.08, r * .95, 0, 0, TAU); g.stroke(); }
   }
 
   // --- words on the air, and rings round things --------------------------------------
@@ -455,6 +513,7 @@ export class Shore {
 
   writing(g, dt) {
     g.lineCap = 'round'; g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.lineJoin = 'round';
+    this.inviting(g); this.bubbles(g, dt);
     this.marks = this.marks.filter((m) => (m.t += dt) < m.life);
     for (const m of this.marks) {
       const [x, y] = this.spot(m.k), r = this.size(m.k), a = Math.min(1, m.life - m.t), u = sm(0, .55, m.t);
@@ -462,7 +521,7 @@ export class Shore {
     }
     const put = (text, x, y, size, color, a) => { g.globalAlpha = a; g.font = `italic ${size}px ${FONT}`; const w = g.measureText(text).width / 2 + 10; x = Math.max(w, Math.min(this.w - w, x)); g.strokeStyle = 'rgba(14,30,38,.62)'; g.lineWidth = size * .19; g.strokeText(text, x, y); g.fillStyle = color; g.fillText(text, x, y); };
     const now = this.things();
-    for (const [k, l] of this.labels) if (now.includes(k)) { l.t = Math.min(1, (l.t || 0) + dt); const [x, y] = this.spot(k); put(l.text, x, Math.min(this.sh - 6, y + this.size(k) * .95 + 8), 18, '#f3ead6', .88 * l.t); }
+    for (const [k, l] of this.labels) if (now.includes(k) && !this.hush) { l.t = Math.min(1, (l.t || 0) + dt); const [x, y] = this.spot(k); put(l.text, x, Math.min(this.sh - 6, y + this.size(k) * .95 + 8), l.sure ? 19 : 17, l.sure ? '#ffe9c4' : '#dfe6e0', (l.sure ? 1 : .72) * l.t); }
     this.words = (this.words || []).filter((w) => (w.t += dt) < w.life);
     for (const w of this.words) { const u = w.t / w.life, [x, y] = typeof w.at === 'string' ? (w.at.startsWith('who') ? (this.people.find((q) => 'who' + q.k === w.at) || {}).head || this.at(w.at) : this.spot(w.at)) : w.at; put(w.text, x, Math.max(44, y - 12 - 16 * (1 - (1 - u) ** 2)), (this.tall ? 32 : 36) * w.big, w.color, Math.min(1, w.t * 5, (w.life - w.t) * 2)); }
     g.globalAlpha = 1;

@@ -32,8 +32,9 @@ function run(n) {
     const i = grow(seed), v = i.villages.find((x) => canLand(i, x));
     if (!v) return;
     const x = new Visit(i, v.id), r = new Rng(seed + what);
-    if (what === 'gift') { if (x.gift >= 0) x.give(x.gift, babble(r)); } else {
-      for (const c of r.shuffle(THINGS.slice()).slice(0, 5)) {
+    if (what === 'gift') { for (const c of x.gifts) x.give(c, babble(r)); } else {
+      const all = what === 'gap' ? CONCEPTS.filter((k) => k.cls === 'n' && k.point > .85 && x.named(k.i) < .5).map((k) => k.i) : THINGS.slice();
+      for (const c of r.shuffle(all).slice(0, 5)) {
         const other = r.pick(THINGS), l = x.best(1, other), w = what === 'mistake' ? (l ? i.segs(l) : null) : babble(r);
         if (w && (what !== 'mistake' || other !== c)) for (let k = 0; k < 3; k++) x.say(1, c, w, THINGS); // three times, to a child
       }
@@ -43,13 +44,13 @@ function run(n) {
     for (const m of x.marks) put(what + (stays ? ', stays' : ''), AFTER.map((y) => said(i, m.root, CAME + y, m.any ? -1 : m.c)));
     if (what === 'gift' && !stays) for (const y of i.lexemes) if (y && (y.how === 'coined' || y.how === 'echo') && y.year > CAME - 40 && y.year <= CAME && CONCEPTS[y.c].point > .8) put('islanders', AFTER.map((t) => said(i, y.root, y.year + t)));
   };
-  for (const w of ['gift', 'coined', 'mistake']) for (const s of [false, true]) visit(w, s);
+  for (const w of ['gift', 'gap', 'coined', 'mistake']) for (const s of [false, true]) visit(w, s);
   return out;
 }
 
 if (!isMainThread) { parentPort.on('message', (n) => (n === null ? process.exit() : parentPort.postMessage(run(n)))); } else {
   const all = {}; let next = 0, left = ISLANDS;
-  const names = { islanders: 'Islanders’ own new words', gift: 'A name for something new', coined: 'A new name for something they know', mistake: 'Their own word, used wrongly' };
+  const names = { islanders: 'Islanders’ own new words', gift: 'A name for something new', gap: 'A name for something few of them had a word for', coined: 'A new name for something they know', mistake: 'Their own word, used wrongly' };
   for (let k = 0; k < Math.min(os.cpus().length, ISLANDS); k++) {
     const w = new Worker(fileURLToPath(import.meta.url), { workerData }), feed = () => w.postMessage(next < ISLANDS ? next++ : null);
     w.on('message', (o) => {

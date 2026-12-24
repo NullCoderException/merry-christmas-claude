@@ -113,7 +113,8 @@ body.before #top,body.before #bar{visibility:hidden}
 #offer{display:flex;gap:8px;max-width:100%;overflow-x:auto;scrollbar-width:none;padding:2px;min-height:48px}
 .chip{flex:none;min-height:44px;padding:0 17px;border-radius:22px;background:#ffffff1c;color:var(--ink);white-space:nowrap}
 .chip:hover{background:#ffffff30}
-.chip.w{font-size:20px}
+.chip.w{font-size:20px;font-style:italic}
+.chip.ask{min-width:58px;font-size:24px;line-height:1}
 .chip.main{background:var(--ember);color:#2a0f08}
 .chip.main:hover{background:#ff9678}
 #make{width:min(460px,100%)}

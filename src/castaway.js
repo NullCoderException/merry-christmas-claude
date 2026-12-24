@@ -102,7 +102,7 @@ export class VisitPages {
     this.told = new Set(); s += row.filter((r) => !brief.includes(r)).map(([m, k]) => this.fate(m, k, t)).join('');
     if (brief.length) s += `<h2>${brief.length === row.length ? 'None of it lasted' : 'What didn’t last'}</h2><p>${cap(list(brief.map(([m]) => `${this.word(m)} for ${q(m.c)}`)))}. Nobody took ${brief.length === 1 ? 'it' : 'them'} up.</p>`;
     s += `<div class="btns"><button class="btn" data-share="1">${framed() ? 'Copy this island’s name' : 'Copy a link to this'}</button><button class="btn quiet" data-unvisit="1">The island without ${x.mine ? 'you' : 'them'}</button></div>`;
-    const told = new Map(); for (const [op, who, c] of x.log) if ((op === 'a' || op === 'g') && !told.has(c)) { const l = h.usual(x.v, c, x.came); if (l) told.set(c, l); void who; }
+    const { told } = x;
     if (told.size) s += `<h2>What ${x.mine ? 'you were' : 'the stranger was'} told</h2><ul class="rows">${[...told].map(([c, l]) => `<li><span class="grow">${p.word(l, x.came)}</span><span class="grow soft">${q(c)}</span>${this.say(l, x.came)}</li>`).join('')}</ul>`;
     return s + '<p class="small soft" style="margin-top:16px">A stranger’s words are kept or dropped by the same rules as anybody’s. Most words are dropped.</p>';
   }

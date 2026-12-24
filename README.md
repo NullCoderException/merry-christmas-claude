@@ -102,11 +102,14 @@ That frequent words stay irregular longest is something I put in: children who r
 | The islanders' own new words | 55% | 35% | 5% |
 | A new name for something they already know | 18% | 5% | 3% |
 | Their own word, used for the wrong thing | 8% | 4% | 0% |
-| A name for a thing they had never seen | 100% | 100% | 92% |
+| A name for something few of them had a word for | 86% | 61% | 0% |
+| A name for a thing they had never seen | 100% | 100% | 100% |
 
-These are for strangers who say a thing three times to one child and leave in the spring. If they stay, nearly every word is still said after ten years, because they are still saying it, but after 200 it is no better off (about 2%, against 3% and 0%).
+These are for strangers who say a thing three times to one child and leave in the spring. If they stay, nearly every word is still said after ten years, because they are still saying it, but after 200 it is no better off (2% to 4%, against 0% to 3%).
 
-The last row is the exception, and it is how loanwords mostly happen: a word does best when it arrives with the thing it names. I didn't tune it. It follows the rule already used when a villager invents something, where about two in five people learn the maker's name for it at once. That is generous to the visitor, and there were only twelve of them. The other rows are 50 or 60 words each.
+The last row is the exception, and it is how loanwords mostly happen: a word does best when it arrives with the thing it names. I didn't tune it. It follows the rule already used when a villager invents something, where about two in five people learn the maker's name for it at once. That is generous to the visitor, and there were only 33 of them. The other visitors' rows are 50 to 60 words each.
+
+The row above it is, say, a village with eagles overhead and mostly nothing to call them. A stranger's word gets in easily there and lasts a lifetime or so. Two hundred years on, none of the 56 was left.
 
 A stranger differs from an islander in two ways. They never make up a word you didn't choose, and if they are leaving in the spring they can't die before then.
 
