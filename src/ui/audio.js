@@ -13,12 +13,11 @@ export class Ear {
     this.voice = c.createGain(); this.voice.gain.value = 1.25;
     const chest = c.createBiquadFilter(); chest.type = 'highpass'; chest.frequency.value = 110; chest.Q.value = .5; // nobody is speaking into your ear
     this.voice.connect(chest); chest.connect(this.out);
-    // Open air: a few dark reflections off ground and hillside, then a short tail.
-    const n = Math.round(c.sampleRate * .9), ir = c.createBuffer(2, n, c.sampleRate);
+    // Open air gives back very little: no slap off a wall, only a short, dark breath of hillside.
+    const n = Math.round(c.sampleRate * .5), ir = c.createBuffer(2, n, c.sampleRate);
     for (let ch = 0; ch < 2; ch++) {
-      const a = ir.getChannelData(ch);
-      for (let k = 0; k < 6; k++) { const i = Math.floor(c.sampleRate * (.022 + .07 * (k + Math.random()) / 6)); a[i] += (Math.random() < .5 ? -1 : 1) * .45 * (1 - k * .11); }
-      for (let i = Math.floor(c.sampleRate * .03); i < n; i++) a[i] += (Math.random() * 2 - 1) * .16 * Math.exp(-i / n * 6.5);
+      const a = ir.getChannelData(ch), rise = c.sampleRate * .012;
+      for (let i = 0; i < n; i++) a[i] = (Math.random() * 2 - 1) * Math.min(1, i / rise) * Math.exp(-i / n * 7);
       for (let pass = 0; pass < 2; pass++) { let l = 0; for (let i = 0; i < n; i++) { l += (a[i] - l) * .28; a[i] = l; } }
     }
     const rev = this.air = c.createConvolver(); rev.buffer = ir;
@@ -97,7 +96,7 @@ export class Ear {
       const b = c.createBuffer(1, data.length, RATE); b.copyToChannel(data, 0);
       const s = c.createBufferSource(), g = c.createGain(), { pan = 0, far = .12 } = it.at || {};
       const haze = c.createBiquadFilter(), side = c.createStereoPanner(), echo = c.createGain();
-      g.gain.value = soft * (1 - .35 * far); haze.type = 'lowpass'; haze.Q.value = .4; haze.frequency.value = 9500 * Math.pow(.3, far); side.pan.value = pan; echo.gain.value = .25 + .5 * far;
+      g.gain.value = soft * (1 - .35 * far); haze.type = 'lowpass'; haze.Q.value = .4; haze.frequency.value = 9500 * Math.pow(.3, far); side.pan.value = pan; echo.gain.value = .05 + .9 * far * far; // beside you, a voice is dry
       s.buffer = b; s.connect(haze); haze.connect(g); g.connect(side); side.connect(this.voice); side.connect(echo); echo.connect(this.air); s.start(at);
       this.playing.push(s);
       if (step) setTimeout(() => { if (mine === this.token) step(i); }, (at - c.currentTime) * 1000);

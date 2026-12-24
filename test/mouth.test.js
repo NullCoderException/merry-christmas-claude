@@ -18,6 +18,11 @@ for (const name of ['low', 'high']) test(`the ${name} mouth has every pair of so
   }
 });
 
+for (const name of ['low', 'high']) test(`the ${name} mouth ends its words with real endings`, () => {
+  const m = index(name), units = unpack(m.units), ends = Object.keys(units).filter((k) => k.endsWith('$')); assert.ok(ends.length > 320, `${ends.length} endings`);
+  for (const k of ends) { const [at, n, c0, c1, d0, , marks] = units[k]; assert.ok(units[k.slice(0, -1)] && c0 >= 0 && c0 < c1 && (d0 - c1) * 5 > 120 && d0 * 110 <= n + 110, k); assert.ok(at >= 0 && at + n <= m.length && marks.every((x, i) => x >= 0 && x <= n && (!i || x > marks[i - 1])), `${k} marks`); }
+});
+
 // Stand-in sound: a buzz that pulses exactly on each pitch mark.
 for (const [name, tract] of [['low', 1], ['high', 1.15]]) {
   const m = index(name), units = unpack(m.units), sound = new Float32Array(m.length);
