@@ -43,7 +43,7 @@ On the island called `quiet-heron-417`, somebody in the year 104 said "Peace is 
 
 **Endings.** Six things need saying again and again: more than one, at a place, belonging to someone, over and done, still to come, not so. People press an ordinary word into service, such as *old* for things that are over. As the village's sounds change, the helper wears down. When it is too slight to stand alone it becomes part of the word beside it, and later sound changes run through the two together. That is where irregular words come from. Endings can also wear away to nothing, and then a new helper has to be found.
 
-**Voice.** Speech is made from scratch by a small formant synthesiser: a buzz, some hiss, and a set of moving resonances. No recordings are used.
+**Voice.** Speech is made from scratch by a small formant synthesiser: a buzz, some hiss, and a set of moving resonances. No recordings are used. A saying is spoken in one breath, with the voice stepping down to rest at its end. Voices come from where their village is on the screen, and the sea is filtered noise following two long lists of waves that never line up the same way twice in a sitting.
 
 ### What is made, and what grows
 

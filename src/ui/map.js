@@ -124,6 +124,12 @@ export class IslandMap {
     this.washT = 0;
   }
 
+  // Where a village would be heard from: pan -1..1, and far 0 (beside you) to 1.
+  place(v) {
+    const s = this.spots[v.site], [x, y] = this.toScreen(s.x, s.y), u = (x / this.w) * 2 - 1, w = (y / this.hgt) * 2 - 1;
+    const away = Math.min(1, Math.hypot(u, w) / 1.4), high = Math.max(0, Math.min(1, 1.5 - .5 * this.cam.z / (this.minZ || 1)));
+    return { pan: Math.max(-.75, Math.min(.75, u * .8)), far: Math.min(1, .15 + .45 * high + .4 * away) };
+  }
   say(v, word, sub, color, big) {
     const s = this.spots[v.site];
     this.floats = this.floats.filter((f) => f.v !== v.id || f.t > 1.4).slice(-14);
