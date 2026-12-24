@@ -22,5 +22,8 @@ test('a fire crackles, and is close to silent between', () => {
   for (let i = 0; i + 882 <= l.length; i += 882) loud.push(Math.hypot(...l.subarray(i, i + 882)) / Math.sqrt(882));
   loud.sort((a, b) => a - b);
   assert.equal(l.length, r.length); assert.ok(peak(l) < .4 && peak(r) < .4);
-  assert.ok(loud[loud.length >> 1] < .004, 'no hush under everything'); assert.ok(peak(l) > 20 * loud[loud.length >> 1], 'ticks stand out');
+  assert.ok(loud[loud.length >> 1] < .004, 'no hush under everything');
+  // the high part is what is heard as static: take out what changes slowly, and look at the quieter half
+  const high = []; for (let i = 1; i + 882 <= l.length; i += 882) { let s = 0; for (let k = i; k < i + 882; k++) s += (l[k] - l[k - 1]) ** 2; high.push(Math.sqrt(s / 882)); }
+  high.sort((a, b) => a - b); assert.ok(high[high.length >> 1] < 1e-4, `static ${high[high.length >> 1]}`); assert.ok(peak(l) > 20 * loud[loud.length >> 1], 'ticks stand out');
 });
