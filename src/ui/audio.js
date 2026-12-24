@@ -1,18 +1,5 @@
 // Everything you can hear: the sea, faintly, and people.
-import { synth, makeVoice, RATE } from '../voice/synth.js';
-
-// Browsers stretch a low-rate sound to the speakers' rate by joining the dots, which
-// adds a gritty ghost of every hiss. Fill in the points between properly first.
-const HALF = Array.from({ length: 12 }, (_, k) => { const x = k + .5; return Math.sin(Math.PI * x) / (Math.PI * x) * (.54 + .46 * Math.cos(Math.PI * x / 12)); });
-function double(a) {
-  const n = a.length, out = new Float32Array(n * 2);
-  for (let i = 0; i < n; i++) {
-    let s = 0;
-    for (let k = 0; k < 12; k++) s += HALF[k] * ((a[i - k] || 0) + (a[i + 1 + k] || 0));
-    out[i * 2] = a[i]; out[i * 2 + 1] = s;
-  }
-  return out;
-}
+import { synth, makeVoice, phrasing, RATE } from '../voice/synth.js';
 
 export class Ear {
   constructor() { this.on = true; this.token = 0; }
@@ -22,7 +9,7 @@ export class Ear {
     if (!AC) return;
     const c = this.ctx = new AC();
     this.out = c.createGain(); this.out.gain.value = this.on ? 1 : 0; this.out.connect(c.destination);
-    this.voice = c.createGain(); this.voice.gain.value = .85;
+    this.voice = c.createGain(); this.voice.gain.value = 1.25;
     const chest = c.createBiquadFilter(); chest.type = 'highpass'; chest.frequency.value = 110; chest.Q.value = .5; // nobody is speaking into your ear
     this.voice.connect(chest); chest.connect(this.out);
     // Open air: a few dark reflections off ground and hillside, then a short tail.
@@ -90,27 +77,33 @@ export class Ear {
   // at: {pan, far}, where the speaker is. phrase: one person, one breath.
   say(items, { step, done, soft = 1, over = false, phrase = false } = {}) {
     this.wake();
-    if (!this.ctx) return;
+    if (!this.ctx || !items.length) return;
     if (!over) this.hush();
     const mine = this.token, c = this.ctx;
     let at = c.currentTime + .04;
     this.playing = this.playing || [];
-    const n = items.length, half = n > 3 ? (n >> 1) - 1 : -1; // longer sayings pause for breath in the middle
-    items.forEach((it, i) => {
-      // The voice steps down through a saying, hangs at the pause, and comes to rest at the end.
-      const level = (k) => 1.14 - .3 * k / n, tone = phrase && n > 1 ? { from: level(i), to: level(i + 1), fall: i === n - 1 ? 1.5 : i === half ? -.5 : 0, slow: i === n - 1 ? 1.22 : i === half ? 1.12 : .96 } : null;
-      const data = synth(it.segs, { stress: it.stress, voice: makeVoice(it.who || null), tone });
-      const fine = double(data), b = c.createBuffer(1, fine.length, RATE * 2); b.copyToChannel(fine, 0);
+    const line = phrase ? phrasing(items.length) : null;
+    // The first word is made at once and the rest one at a time while it plays, so the page never stalls.
+    const word = (i) => {
+      if (mine !== this.token) return;
+      const it = items[i]; at = Math.max(at, c.currentTime + .02);
+      const data = synth(it.segs, { stress: it.stress, voice: makeVoice(it.who || null), tone: line && line[i] });
+      const b = c.createBuffer(1, data.length, RATE); b.copyToChannel(data, 0);
       const s = c.createBufferSource(), g = c.createGain(), { pan = 0, far = .12 } = it.at || {};
       const haze = c.createBiquadFilter(), side = c.createStereoPanner(), echo = c.createGain();
       g.gain.value = soft * (1 - .35 * far); haze.type = 'lowpass'; haze.Q.value = .4; haze.frequency.value = 9500 * Math.pow(.3, far); side.pan.value = pan; echo.gain.value = .25 + .5 * far;
       s.buffer = b; s.connect(haze); haze.connect(g); g.connect(side); side.connect(this.voice); side.connect(echo); echo.connect(this.air); s.start(at);
       this.playing.push(s);
       if (step) setTimeout(() => { if (mine === this.token) step(i); }, (at - c.currentTime) * 1000);
-      at += data.length / RATE + (phrase ? (i === half ? .2 : -.07) : it.gap ?? .28); // each word carries a little silence at its end
-    });
+      at += data.length / RATE + (line ? line[i].gap : it.gap ?? .28); // each word carries a little silence at its end
+      if (i + 1 < items.length) setTimeout(() => word(i + 1), 0); else finish();
+    };
+    const finish = () => {
+      this.sea.gain.setTargetAtTime(.42, at, 1.2);
+      if (done) setTimeout(() => { if (mine === this.token) done(); }, (at - c.currentTime) * 1000);
+    };
     // The sea draws back a little while somebody speaks.
-    this.sea.gain.cancelScheduledValues(c.currentTime); this.sea.gain.setTargetAtTime(.2, c.currentTime, .2); this.sea.gain.setTargetAtTime(.42, at, 1.2);
-    if (done) setTimeout(() => { if (mine === this.token) done(); }, (at - c.currentTime) * 1000);
+    this.sea.gain.cancelScheduledValues(c.currentTime); this.sea.gain.setTargetAtTime(.2, c.currentTime, .2);
+    word(0);
   }
 }

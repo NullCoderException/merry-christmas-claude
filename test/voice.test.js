@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { synth, makeVoice, RATE } from '../src/voice/synth.js';
+import { synth, makeVoice, phrasing, RATE } from '../src/voice/synth.js';
 import { SEG, ID, parse } from '../src/sim/phonology.js';
 
 const power = (x, f) => { // Goertzel, on a windowed slice
@@ -38,9 +38,9 @@ test('voices come out about as loud as each other, however much they hiss', () =
 });
 test('the voice comes down over a saying', () => {
   const v = { ...makeVoice(null), f0: 120, rough: 0, shake: 0, breath: 0 };
-  const hz = (tone) => { // autocorrelation over the middle of a long vowel
-    const s = synth(parse('aː'), { voice: v, tone }), x = s.slice(Math.floor(s.length * .35), Math.floor(s.length * .35) + 1600);
-    let best = 0, at = 0; for (let k = 120; k < 300; k++) { let c = 0; for (let i = 0; i + 300 < x.length; i++) c += x[i] * x[i + k]; if (c > best) { best = c; at = k; } } return RATE / at;
+  const hz = (tone) => { // autocorrelation toward the end of a long vowel
+    const s = synth(parse('aː'), { voice: v, tone }), x = s.slice(Math.floor(s.length * .6), Math.floor(s.length * .6) + RATE * .073);
+    let best = 0, at = 0; for (let k = Math.round(RATE / 184); k < RATE / 73; k++) { let c = 0; for (let i = 0; i + RATE / 73 < x.length; i++) c += x[i] * x[i + k]; if (c > best) { best = c; at = k; } } return RATE / at;
   };
-  assert.ok(hz({ from: 1.14, to: 1.06, fall: 0 }) > hz({ from: .92, to: .84, fall: 1.5 }) * 1.1);
+  assert.ok(hz(phrasing(4)[0]) > hz(phrasing(4)[3]) * 1.1);
 });
