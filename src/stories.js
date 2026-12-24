@@ -29,7 +29,7 @@ export function find(h, p, t) {
   for (const v of live) {
     for (const pr of h.sayings(v, t)) {
       const now = p.nowHeard(pr, t);
-      if (now && !now.lost && t - pr.year > 60 && !/ ‘/.test(now.text)) add('saying', 8 + (t - pr.year) / 400, 'A saying that slipped', `In ${pr.year} someone in ${p.village(i.villages[i.proverbs[pr.origin].v], t)} said: “${p.english(pr)}” In ${p.village(v, t)} the words have moved underneath it, and people now hear: “${now.text}”`, { v: v.id });
+      if (now && !now.lost && t - pr.year > 60 && !/ ‘/.test(now.text)) add('saying', 8 + (t - pr.year) / 400, 'A saying that slipped', `In ${pr.year} someone in ${p.village(i.villages[i.proverbs[pr.origin].v], t)} said: “${p.english(pr)}” ${i.proverbs[pr.origin].v === v.id ? 'The' : `In ${p.village(v, t)} the`} words have moved underneath it, and people now hear: “${now.text}”`, { v: v.id });
     }
     const seen = new Map();
     let only = null;

@@ -1,0 +1,91 @@
+# Isogloss
+
+An island in your browser where language grows from nothing.
+
+![An island painted in three colours, one for each unrelated word its villages use for "star"](docs/star.jpg)
+
+Twenty-six people come ashore without a word between them. They point at things, make noises, misunderstand each other and slowly agree. Over 1,200 years they have children, fall out, move over the mountain, trade, forget and die, and their one way of speaking becomes several.
+
+An *isogloss* is the line on a map where one way of saying a thing gives way to another. Here you can watch the lines appear.
+
+None of the words are written down anywhere in the code. What is hand-made and what isn't is spelled out [below](#what-is-made-and-what-grows).
+
+## Run it
+
+There is nothing to install or build. With Node 22 or later:
+
+```
+npm start
+```
+
+and open the address it prints. Any static file server will do.
+
+## Things to try
+
+- **Watch the landing with the sound on.** In the first year a listener understands about one word in seven.
+- **Drag the timeline.** It is also the family tree of the villages.
+- **Ask "How do they say…"** something, and look for the pale lines.
+- **Click any word** to read its whole life, back to the person who first said it, and hear it change.
+- **Be the linguist.** Hear some cousin words and work out the ancestor they came from.
+- **Name your own island.** The same name always grows the same island, and `#quiet-heron-417--y1100` opens one at a year.
+
+On the island called `quiet-heron-417`, somebody in the year 104 said "Peace is the sea's dog". The saying was kept. The words moved underneath it, and people there now hear "Finger is the sea's dog".
+
+## How it works
+
+**Agreeing.** Each person has a private, weighted memory of words for 183 concepts. When two people talk, the speaker uses their strongest word for a thing. If the listener follows, both strengthen it and weaken its rivals. If not, the listener learns it, sometimes for the wrong thing. This is a *naming game*, after Luc Steels, and nobody is in charge of it.
+
+**Meaning.** Misreadings go to neighbouring ideas, so a word for *snow* can come to mean *winter*, and then *peace*.
+
+**Sound.** About 80 sound changes of kinds known from real languages are available: *p* softening to *f*, vowels lost at the ends of words, nasals leaving their colour on a vowel. One person starts, others pick it up, and once nearly everyone has it the change goes through every word that fits. That regularity is what lets historical linguists work backwards, and it works here too.
+
+**Company.** Villages split when they are full. Neighbours visit along the easiest road, and carry words and accents with them. Borrowed words are bent to fit local mouths. When somebody dies, a village may stop using the words that sound like their name.
+
+**Voice.** Speech is made from scratch by a small formant synthesiser: a buzz, some hiss, and a set of moving resonances. No recordings are used.
+
+### What is made, and what grows
+
+| Written by hand | Not written anywhere |
+| --- | --- |
+| The list of concepts, and which are near each other | Every word, and who first said it |
+| The kinds of sound change that can happen | Which ones happen, where, in what order |
+| How likely people are to mishear, borrow, move or coin | Which words win, and what they come to mean |
+| A few cries and noises that early words can imitate | Dialects, languages, family trees |
+| The English shapes of the sayings, and all the English prose | False friends, twin words, sayings that slip |
+
+There is very little grammar: word order, and whether a describing word comes first. A language here is a vocabulary with a sound system, which is much less than a real one.
+
+## Does it really happen?
+
+It would be easy to make something that only looks like language change. `npm run evidence` grows six islands for 1,000 years, then again with an ingredient removed, and asks questions that could have come out badly.
+
+| Question | As it is | With something removed |
+| --- | --- | --- |
+| Understood first time, in years 1, 5, 20 and 50 | 14%, 39%, 70%, 83% | 0% throughout, if nobody learns |
+| Average number of languages in about 15 villages | 4.7 | 1.0 without sound change |
+| Guessing a sister village's word, sound by sound | 68% right | 29% if the words are shuffled |
+| Picking the closest kin of three villages by ear (luck is 33%) | 46% | 65% if nobody visits |
+| The same, by counting shared word roots | 40% | 88% if nobody visits |
+
+The last two rows are the interesting ones. Left alone, villages keep their family tree in their words, and you can read it back. Let them visit each other and the tree blurs, because words and accents also spread sideways to whoever lives nearby. Linguists have argued since the 1870s about whether languages branch like trees or spread like waves. I didn't set out to put that argument in, but it is there.
+
+Six islands is a small sample, the thresholds are mine, and "4.7 languages" depends on where I drew the line between a dialect and a language. Real linguists have that problem too.
+
+## Where things are
+
+| | |
+| --- | --- |
+| `src/sim` | The world, the people, the sounds. Runs without a browser. |
+| `src/history.js`, `src/stories.js`, `src/prose.js` | Asking what happened, finding the small things, saying it in English |
+| `src/voice` | The synthesiser |
+| `src/ui`, `src/main.js` | The painted island, the timeline, the pages |
+| `tools/evidence.js` | The measurements above |
+| `test` | `npm test` |
+
+The simulation uses only a seeded random generator and basic arithmetic, so an island should come out the same in every browser. I have only checked it in Chromium and Node, which share an engine.
+
+## Credits
+
+Made by Claude in December 2026. The project was a Christmas present: a new, empty repository and an invitation to build anything at all. Thank you.
+
+The code is under the MIT licence. The type is a cut-down, renamed version of SIL International's [Gentium Book Plus](https://software.sil.org/gentium/), under the [Open Font License](assets/fonts/OFL.txt).

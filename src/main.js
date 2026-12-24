@@ -78,7 +78,7 @@ function frame(now) {
   requestAnimationFrame(frame);
   const i = app.island;
   if (!i) return;
-  if (!i.done || i.under) i.advance(document.hidden ? 30 : app.begun ? 7 : 11);
+  if (!i.done || i.under) i.advance(document.hidden ? 30 : app.want ? 45 : (app.begun ? 7 : 11) * Math.min(4, Math.max(1, dt * 60)));
   if (app.want) {
     if (i.past >= app.want) { seek(app.want); app.want = 0; app.playing = false; label(); } else { app.t = i.past; }
   } else if (app.playing && !app.dragging) {
@@ -202,7 +202,7 @@ function refresh(force) {
   if (!app.island) return;
   app.lastDrawn = Math.floor(app.t);
   if ($('sheet').classList.contains('shut')) return;
-  if (!force && (app.view[0] === 'ask' || app.view[0] === 'about' || app.view[0] === 'person' || app.reading)) return;
+  if (!force && (app.view[0] === 'ask' || app.view[0] === 'about' || app.view[0] === 'person' || app.view[0] === 'guess' || app.reading)) return;
   $('page').innerHTML = sheet.render(app.view, Math.floor(app.t));
   $('where').textContent = sheet.title(app.view);
   $('back').style.visibility = app.trail.length ? '' : 'hidden';
@@ -226,7 +226,7 @@ function sayWord(l, t, soft) {
 
 document.addEventListener('click', (e) => {
   if (!app.island) return;
-  const a = e.target.closest('[data-w],[data-v],[data-p],[data-c],[data-say],[data-go],[data-compare],[data-hearlife],[data-tour],[data-saying],[data-share],[data-leave]');
+  const a = e.target.closest('[data-w],[data-v],[data-p],[data-c],[data-say],[data-go],[data-compare],[data-hearlife],[data-tour],[data-saying],[data-share],[data-leave],[data-guess],[data-option],[data-sayopt]');
   if (!a) return;
   const d = a.dataset, i = app.island;
   if (d.say) return sayWord(+d.say, +d.t);
@@ -236,6 +236,9 @@ document.addEventListener('click', (e) => {
   if (d.c) return open(['concept', +d.c]);
   if (d.go) return open([d.go]);
   if (d.compare) return open(['compare', ...d.compare.split(',').map(Number)]);
+  if (d.guess) { app.playing = false; label(); const z = sheet.puzzle(Math.floor(app.t)); return open(['guess', z], { back: app.view[0] === 'guess' }); }
+  if (d.option) { const z = app.view[1]; z.picked = +d.option; refresh(true); return ear.say([{ segs: z.options.find((o) => o.right).segs, stress: 'penult', who: voiceOf(i.villages[0], 30) }]); }
+  if (d.sayopt) return ear.say([{ segs: app.view[1].options[+d.sayopt].segs, stress: 'penult', who: voiceOf(i.villages[0], 30) }]);
   if (d.share) return share(a);
   if (d.leave) { $('intro').hidden = false; requestAnimationFrame(() => $('intro').classList.remove('gone')); app.playing = false; app.begun = false; document.body.classList.add('before'); $('sheet').classList.add('shut'); ear.hush(); layout(); label(); return; }
   if (d.hearlife) {
@@ -258,9 +261,11 @@ document.addEventListener('click', (e) => {
   }
 });
 
+const framed = window.parent !== window;
 function share(b) {
-  const url = location.href.split('#')[0] + '#' + app.seed + (app.t > 5 ? '--y' + Math.floor(app.t) : '');
-  const ok = () => { b.textContent = 'Copied'; setTimeout(() => { b.textContent = 'Copy its link'; }, 1800); };
+  // Inside a frame the address is not one anybody could visit; the name is enough.
+  const name = app.seed + (app.t > 5 ? '--y' + Math.floor(app.t) : ''), url = framed ? name : location.href.split('#')[0] + '#' + name;
+  const ok = () => { const was = b.textContent; b.textContent = 'Copied'; setTimeout(() => { b.textContent = was; }, 1800); };
   const no = () => { const s = document.createElement('p'); s.className = 'small'; s.textContent = url; b.closest('.btns').after(s); };
   if (navigator.clipboard) navigator.clipboard.writeText(url).then(ok, no); else no();
 }
@@ -298,7 +303,7 @@ $('home').onclick = () => (app.view[0] === 'island' && !$('sheet').classList.con
 $('back').onclick = () => { if (app.trail.length) open(app.trail.pop(), { back: true }); };
 $('shut').onclick = () => { $('sheet').classList.add('shut'); app.focus = app.view[0] === 'concept' ? app.focus : -1; layout(); label(); };
 $('other').onclick = () => settle(randomSeedName());
-$('seedform').onsubmit = (e) => { e.preventDefault(); const s = cleanSeed($('seed').value) || randomSeedName(); if (s !== app.seed) settle(s); };
+$('seedform').onsubmit = (e) => { e.preventDefault(); const [s, y] = $('seed').value.trim().split('--y'), seed = cleanSeed(s) || randomSeedName(); if (seed !== app.seed || +y) settle(seed, Math.min(END, +y || 0)); };
 window.addEventListener('hashchange', () => { const h = readHash(); if (!h) return; if (h.seed !== app.seed) settle(h.seed, h.year); else if (h.year) app.want = h.year; });
 
 function layout() {

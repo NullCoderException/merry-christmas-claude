@@ -103,6 +103,7 @@ export class History {
   life(l, t = this.i.year) {
     const out = [], chain = this.chain(l);
     let last = -1;
+    const had = new Set();
     chain.forEach(({ x, until }, k) => {
       const end = Math.min(until, t), v = this.i.villages[x.v];
       const how = x.how;
@@ -112,7 +113,7 @@ export class History {
         const ch = x.forms[j + 2];
         out.push({ y: x.forms[j], kind: ch >= 0 ? 'change' : 'worn', change: ch >= 0 ? this.i.changes[ch] : null, x, v, form: x.forms[j + 1] });
       }
-      let had = new Set(k === 0 && x.c >= 0 ? [x.c] : []);
+      if (k === 0 && x.c >= 0) had.add(x.c);
       for (const z of v.census) {
         if (z.y < x.year) continue;
         if (z.y > end) break;

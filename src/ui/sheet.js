@@ -1,7 +1,7 @@
 // The page at the side: what is known about a word, a village, a person.
 
 import { CONCEPTS, CI, N } from '../sim/concepts.js';
-import { SEG, spell } from '../sim/phonology.js';
+import { SEG, RULES, applyRule, spell } from '../sim/phonology.js';
 import { cap, gloss } from '../history.js';
 import { Prose, q, num, plural, list } from '../prose.js';
 import { find } from '../stories.js';
@@ -43,10 +43,10 @@ export class Sheet {
 
   render(view, t) {
     const [kind, id, id2] = view;
-    return ({ island: () => this.island(t), ask: () => this.ask(t), concept: () => this.concept(id, t), word: () => this.word(id, t), village: () => this.village(id, t), person: () => this.person(id, t), compare: () => this.compare(id, id2, t), about: () => this.about(t), stories: () => this.stories(t) })[kind]();
+    return ({ island: () => this.island(t), ask: () => this.ask(t), concept: () => this.concept(id, t), word: () => this.word(id, t), village: () => this.village(id, t), person: () => this.person(id, t), compare: () => this.compare(id, id2, t), about: () => this.about(t), guess: () => this.guess(id, t, id2), stories: () => this.stories(t) })[kind]();
   }
   title(view) {
-    return { island: 'The island', ask: 'Ask for a word', concept: 'On the map', word: 'The life of a word', village: 'A village', person: 'A person', compare: 'Side by side', about: 'About', stories: 'Small things found' }[view[0]];
+    return { island: 'The island', ask: 'Ask for a word', concept: 'On the map', word: 'The life of a word', village: 'A village', person: 'A person', compare: 'Side by side', about: 'About', guess: 'A question of ancestors', stories: 'Small things found' }[view[0]];
   }
 
   island(t) {
@@ -69,7 +69,44 @@ export class Sheet {
     if (langs.length > 1) s += '<p class="small soft" style="margin-top:8px">Each people is listed under its own word for ‘person’. Villages are counted as one language while they could still follow each other.</p>';
     const f = this.found(t);
     if (f.length) s += `<h2>Small things found</h2>${f.slice(0, 5).map((x) => this.tale(x)).join('')}${f.length > 5 ? '<div class="btns"><button class="btn quiet" data-go="stories">All of them</button></div>' : ''}`;
+    if (t > 350 && live.length > 4) s += '<h2>Be the linguist</h2><p>Hear one word from several villages, and work out what it was before they parted. Here, unlike anywhere else, you can check.</p><div class="btns"><button class="btn quiet" data-guess="new">Try one</button></div>';
     return s;
+  }
+
+  // A puzzle made of real words: their living descendants, and four candidates
+  // for the word they all came from. Three of those never existed.
+  puzzle(t, r = Math.random) {
+    const { h } = this, live = h.villages(t), pool = [];
+    for (let c = 0; c < N; c++) {
+      const by = new Map();
+      for (const v of live) { const l = h.usual(v, c, t); if (l) { const k = h.root(l); if (!by.has(k)) by.set(k, []); by.get(k).push(l); } }
+      for (const [k, ls] of by) {
+        const x = h.i.lexemes[k], n = new Set(ls.map((l) => h.formId(l, t))).size, len = h.i.forms.get(x.forms[1]).length;
+        if (ls.length >= 4 && n >= 4 && len >= 4 && len <= 7 && x.how !== 'name' && t - x.year > 250) pool.push({ c, k, ls });
+      }
+    }
+    if (!pool.length) return null;
+    const { c, k, ls } = pool[Math.floor(r() * pool.length)], x = h.i.lexemes[k], truth = h.i.forms.get(x.forms[1]);
+    const seen = new Set(), show = [];
+    for (const l of ls.slice().sort(() => r() - .5)) { const f = h.formId(l, t); if (!seen.has(f) && show.length < 5) { seen.add(f); show.push(l); } }
+    // Wrong answers go wrong the way a reasonable person might.
+    const wrong = new Map([[spell(truth), truth]]);
+    for (let tries = 0; wrong.size < 4 && tries < 400; tries++) {
+      let w = truth.slice();
+      for (let j = 0; j < 2 + Math.floor(tries / 80); j++) { const o = applyRule(RULES[Math.floor(r() * RULES.length)], w, 'penult'); if (o.length >= truth.length - 1) w = o; }
+      if (!wrong.has(spell(w)) && ![...seen].some((f) => spell(h.i.forms.get(f)) === spell(w))) wrong.set(spell(w), w);
+    }
+    if (wrong.size < 4) return null;
+    return { t, c, root: k, show, options: [...wrong.values()].sort(() => r() - .5).map((segs) => ({ segs, right: segs === truth })), picked: -1 };
+  }
+  guess(z, t) {
+    if (!z) return `<h1>Not yet</h1><p>There are no good families of words to puzzle over in the year ${Math.floor(t)}. Try later on.</p>`;
+    const { h, p } = this, done = z.picked >= 0, x = h.i.lexemes[z.root], ok = done && z.options[z.picked].right;
+    return `<h1>${esc(gloss(z.c))}</h1><p>In the year ${z.t} these are all ‘${gloss(z.c)}’, and all of them come from one word. Play them, then choose what it was.</p>
+<ul class="rows">${z.show.map((l) => `<li><span class="grow">${done ? p.word(l, z.t) : `<span class="w">${h.word(l, z.t)}</span>`} <span class="small soft">${p.village(h.i.villages[h.i.lexemes[l].v], z.t)}</span></span>${sayBtn(l, z.t)}</li>`).join('')}</ul>
+<h2>${done ? (ok ? 'Yes. That is the word.' : 'Not that one.') : 'Which was first?'}</h2>
+<ul class="rows options">${z.options.map((o, k) => `<li class="${done && o.right ? 'right' : done && k === z.picked ? 'off' : ''}"><button class="grow w" data-option="${k}"${done ? ' disabled' : ''}>${spell(o.segs)}</button><button class="say" data-sayopt="${k}" aria-label="Hear it">${SPEAKER}</button></li>`).join('')}</ul>
+${done ? `<p style="margin-top:16px">${p.origin(z.root, z.t)}</p>${x.c !== z.c ? `<p>It meant ${q(x.c)} then, which no amount of listening would have told you.</p>` : ''}<div class="btns"><button class="btn" data-guess="new">Another</button><button class="btn quiet" data-w="${z.show[0]}">See how it changed</button></div>` : '<p class="small soft" style="margin-top:10px">A hint: sounds are worn away more often than they are added, and hard sounds between vowels turn soft far more often than the reverse.</p>'}`;
   }
   found(t) {
     const k = Math.floor(t / 10);
@@ -118,8 +155,8 @@ ${GROUPS.map(([g, cs]) => `<section><h2>${g}</h2><div class="pick">${cs.map((c) 
       const say = `<span class="f">${spell(i.forms.get(m.form))}</span>`;
       let why = '';
       if (m.kind === 'birth') why = m.x.c >= 0 ? `first said, for ${q(m.x.c)}` : 'made as a name';
-      else if (m.kind === 'inherited') why = `taken along to ${p.village(m.v, m.y)}`;
-      else if (m.kind === 'borrowed') why = `borrowed into ${p.village(m.v, m.y)}`;
+      else if (m.kind === 'inherited') why = `taken along to ${p.village(m.v, T)}`;
+      else if (m.kind === 'borrowed') why = `borrowed into ${p.village(m.v, T)}`;
       else if (m.kind === 'worn') why = 'worn shorter by use';
       else if (m.kind === 'meaning') why = m.still ? `now mostly means ${q(m.c)}, and still ${q(m.was)}` : `now means ${q(m.c)}`;
       else if (m.kind === 'also') why = `also comes to mean ${q(m.c)}`;
@@ -183,7 +220,7 @@ ${GROUPS.map(([g, cs]) => `<section><h2>${g}</h2><div class="pick">${cs.map((c) 
     const last = i.events.find((e) => e.type === 'lastspeaker' && e.p === id && e.y <= t);
     if (last) {
       const w = last.words, lost = new Set(last.lost.filter((_, k) => k % 2));
-      s += `<h2>The last to speak the way they did in ${p.village(i.villages[last.v], i.villages[last.v].ended)}</h2><p>It was given up in ${last.since}. For ${num(last.y - last.since)} years these words had one more home. The bright ones went with ${h.personName(id) || 'their last speaker'}; the others live on elsewhere.</p><div class="pick">${w.filter((_, k) => k % 2).map((l, k) => `<a class="w${lost.has(l) ? ' on' : ' none'}" data-w="${l}" title="${gloss(w[k * 2])}">${h.word(l, last.y)}</a>`).join('')}</div>`;
+      s += `<h2>The last to speak the way they did in ${p.village(i.villages[last.v], i.villages[last.v].ended)}</h2><p>It was given up in ${last.since}. For ${num(last.y - last.since)} years these words had one more home. ${lost.size ? `The bright ones went with ${h.personName(id) || 'their last speaker'}; the others live on elsewhere.` : 'All of them live on elsewhere, in one shape or another.'}</p><div class="pick">${w.filter((_, k) => k % 2).map((l, k) => `<a class="w${lost.has(l) ? ' on' : ' none'}" data-w="${l}" title="${gloss(w[k * 2])}">${h.word(l, last.y)}</a>`).join('')}</div>`;
     }
     const kids = i.people.filter((k) => k.parents && k.parents.includes(id) && k.born <= t);
     if (kids.length) s += `<h2>Children</h2><p>${list(kids.map((k) => p.person(k.id)))}.</p>`;
@@ -210,7 +247,7 @@ ${GROUPS.map(([g, cs]) => `<section><h2>${g}</h2><div class="pick">${cs.map((c) 
     void t;
     return `<h1>An island called ${esc(i.seed)}</h1>
 <p>This is one of a great many islands. Come back with the same name and every word, birth and quarrel will be the same.</p>
-<div class="btns"><button class="btn" data-share="1">Copy its link</button><button class="btn quiet" data-leave="1">Go to another</button></div>
+<div class="btns"><button class="btn" data-share="1">${window.parent !== window ? 'Copy its name' : 'Copy its link'}</button><button class="btn quiet" data-leave="1">Go to another</button></div>
 <h2>What is really happening</h2>
 <p>Each person has a private store of words: for every idea, up to four, and how much they trust each one. They talk in pairs. If the listener picks out what was meant, both trust the word a little more and its rivals a little less. If not, the speaker points, and the listener learns something, not always the right thing.</p>
 <p>Nobody decides what a word will become. Children pick up accents from whoever they talk to, and when a new way of saying a sound has won over a village, every word with that sound changes at once. That regularity is what lets real linguists rebuild languages nobody wrote down.</p>

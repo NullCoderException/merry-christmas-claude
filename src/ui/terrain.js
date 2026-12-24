@@ -51,7 +51,7 @@ export async function paintTerrain(world, pause = () => new Promise((ok) => setT
   for (let y = 0; y < PH; y++) {
     if (performance.now() - clock > 40) { await pause(); clock = performance.now(); }
     for (let x = 0; x < PW; x++) {
-    const wx = x / S, wy = (y / S - TOP) / TILT, d = Math.min(24, wx < 0 || wy < 0 || wx >= W || wy >= H ? 24 : land(wx, wy));
+    const wx = x / S, wy = (y / S - TOP) / TILT, ix = Math.max(0, Math.min(W - 1.01, wx)), iy = Math.max(0, Math.min(H - 1.01, wy)), d = Math.min(24, land(ix, iy) + Math.abs(ix - wx) + Math.abs(iy - wy));
     let c = d < 4 ? mix(SEA.shoal, SEA.mid, sm(0, 4, d)) : mix(SEA.mid, SEA.deep, sm(4, 20, d));
     // the engraver's water lines, following the shore outward
     const ring = d < 9 ? Math.abs(((d * 1.15 + grain(wx * .5, wy * .5) * .5) % 1) - .5) : 0;

@@ -33,7 +33,7 @@ const Sounds = {
 const SHAPES = [
   // [english with slots, slot fillers, order-sensitive roles]
   { en: 'The {0} {1:v} the {2}.', slots: ['tide sea river wind snow fog ash night stone root moon forest smoke winter', 'remember forget give eat hold know hear bind drink seek', 'name path child house boat fire bone word mountain heron island stone star'], roles: 'SVO' },
-  { en: 'The {0} does not {1} the {2}.', slots: ['tide sea river wind snow night stone root moon fire heron dog child boat', 'remember forget wait eat hold know hear bind fear seek', 'name path house fire bone word mountain island stone star winter song drum'], roles: 'SVO', neg: true },
+  { en: 'The {0} does not {1} the {2}.', slots: ['tide sea river wind snow night stone root moon fire heron dog child boat', 'remember forget eat hold know hear bind fear seek', 'name path house fire bone word mountain island stone star winter song drum'], roles: 'SVO', neg: true },
   { en: 'The {0} waits for the {2}.', slots: ['heron stone boat child wolf winter root seed door dog', 'wait', 'tide moon rain morning summer fish song ancestor stranger river'], roles: 'SVO' },
   { en: '{0:A} is the {1}’s {2}.', slots: ['grief love fear anger joy story song debt luck peace time name secret death sleep', 'heart night sea child fire house tongue mother mountain stranger', 'river winter tide stone door root dog shell salt ash lamp honey shadow seed bone breath'], roles: 'EQ' },
   { en: 'No {0}, no {1}.', slots: ['salt root rain mother fire reed path wolf grief seed breath smoke river', 'sea tree river child ash song house forest love flower word hearth fish'], roles: 'NO' },
@@ -372,7 +372,7 @@ export class Island {
     let made = 0;
     if (!word) {
       const theirs = this.best(h, c); // "what do you call that?"
-      if (theirs) { this.learn(s, c, this.adopt(v, theirs), sAge < 16 ? .4 : .25); return 0; }
+      if (theirs && this.opt.learning) { this.learn(s, c, this.adopt(v, theirs), sAge < 16 ? .4 : .25); return 0; }
       if (sAge < 6 || !rng.chance(.4)) return 0;
       word = this.invent(s, v, c);
       made = 1;
@@ -436,7 +436,7 @@ export class Island {
     if (mine && formDistance(this.segs(word), this.segs(mine)) < .45) return;
     const craft = CONCEPTS[c].cls === 't';
     const prestige = Math.min(2, vs.people.length / Math.max(8, vh.people.length));
-    const p = mine ? (craft ? .1 : CORE_SET.has(c) ? .012 : .028) * prestige : .75;
+    const p = mine ? (craft ? .1 : CORE_SET.has(c) ? .022 : .05) * prestige : .75;
     if (rng.chance(p)) {
       const l = this.adopt(vh, word);
       this.learn(h, c, l, mine ? .55 : .5);
@@ -563,7 +563,8 @@ export class Island {
   tie(a, b) {
     const c = this.travel.cost[a.site][b.site];
     const kin = a.parent === b.id || b.parent === a.id ? 1.6 : 1;
-    return kin / (1 + (c / 62) * (c / 62));
+    const x = c / 66;
+    return kin / (1 + x * x * x);
   }
 
   contacts(live) {
@@ -618,12 +619,12 @@ export class Island {
 
   carryAccent(a, b, t) {
     if (!a.done.length || b.active.length > 4) return;
-    const last = a.done[a.done.length - 1], ch = this.changes[last];
-    if (this.year - ch.done > 70 || !this.rng.chance(.05)) return;
+    const recent = a.done.slice(-3), ch = this.changes[this.rng.pick(recent)];
+    if (this.year - ch.done > 70 || !this.rng.chance(.17 * Math.min(1, t * 1.3))) return;
     if (b.done.some((d) => this.changes[d].rule === ch.rule && this.year - this.changes[d].done < 300)) return;
     if (b.active.some((x) => this.changes[x.change].rule === ch.rule)) return;
     if (!this.worthwhile(b, RULES[ch.rule], 1)) return;
-    this.beginChange(b, ch.rule, ch.id, Math.max(3, Math.round(b.people.length * .25)));
+    this.beginChange(b, ch.rule, ch.id, Math.max(3, Math.round(b.people.length * .4)));
   }
 
   // --- sound change -------------------------------------------------------
@@ -929,7 +930,7 @@ export class Island {
     // growing out of a place
     for (const v of live) {
       const site = world.sites[v.site];
-      if (v.ended >= 0 || v.people.length < site.cap * .98 || v.people.length < 26 || !rng.chance(.009)) continue;
+      if (v.ended >= 0 || v.people.length < site.cap * .98 || v.people.length < 26 || !rng.chance(live.length < 5 ? .015 : .009)) continue; // an empty island calls harder
       const taken = new Set(this.villages.filter((x) => x.ended < 0 || year - x.ended < 35).map((x) => x.site));
       const free = world.sites.filter((s) => !taken.has(s.id) && this.travel.cost[v.site][s.id] < (this.boats ? 260 : 190));
       if (!free.length) continue;
@@ -1155,7 +1156,7 @@ export class Island {
   }
 }
 
-export const LANGUAGE = .33;
+export const LANGUAGE = .35;
 const CORE_SET = new Set(CORE);
 
 // Some words simply suit some meanings. A fixed quirk of each pairing, so that
