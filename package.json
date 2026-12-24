@@ -1,0 +1,13 @@
+{
+  "name": "isogloss",
+  "version": "0.1.0",
+  "description": "An island in the browser where language grows from nothing.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "node tools/serve.js",
+    "test": "node --test test/",
+    "evidence": "node tools/evidence.js"
+  }
+}
