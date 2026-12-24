@@ -7,24 +7,25 @@ const TAU = Math.PI * 2;
 const band = () => { let lo = 0, bp = 0; return (x, hz, q, R) => { const f = 2 * Math.sin(Math.PI * Math.min(hz, R / 7) / R); lo += f * bp; bp += f * (x - lo - bp / q); return bp / q; }; };
 // A slow wander between 0 and 1, about `hz` turns a second.
 const wander = (hz, R, rand) => { let a = rand(), b = rand(), t = 0; return () => { t += hz / R; if (t >= 1) { t -= 1; a = b; b = rand(); } return a + (b - a) * t * t * (3 - 2 * t); }; };
-// A fire is nearly all crackle: dozens of ticks a second, most of them tiny and a
-// few loud, coming in flurries, over a breath of flame that is hardly there. (With
-// more flame it sounds like wind in a microphone; with fewer ticks, like typing.)
+// A fire is nearly all crackle: ticks in flurries, most small and a few loud, over a
+// breath of flame that is hardly there. The small ones have to be dull as well as
+// quiet, or together they are heard as static. (With more flame it sounds like wind
+// in a microphone; with too few ticks, like typing.)
 // Two sides, and no seam where it loops.
 export function fire(R, secs = 17, rand = Math.random) {
   const n = Math.round(R * secs), x = Math.round(R * .4), l = new Float32Array(n), r = new Float32Array(n), flame = new Float32Array(n + x);
-  const slow = wander(.6, R, rand), quick = wander(11, R, rand), gust = wander(2.2, R, rand), flick = wander(14, R, rand), k1 = 1 - Math.exp(-1330 / R), k2 = 1 - Math.exp(-180 / R);
-  let a = 0, b = 0, c = 0, h = 0, g = 0;
+  const slow = wander(.6, R, rand), quick = wander(11, R, rand), k1 = 1 - Math.exp(-1330 / R), k2 = 1 - Math.exp(-180 / R);
+  let a = 0, b = 0, c = 0;
   for (let i = 0; i < n + x; i++) {
     const w = rand() * 2 - 1, s = slow(), f = quick();
-    a += (w - a) * k1; b += (a - b) * k1; c += (b - c) * k2; h += (w - h) * .5; g += (h - g) * .18;
-    flame[i] = (b - c) * (.2 + .8 * s) * (.2 + .8 * f * f) * .04 + (h - g) * (gust() * (.5 + .5 * flick())) ** 4 * .012;
+    a += (w - a) * k1; b += (a - b) * k1; c += (b - c) * k2;
+    flame[i] = (b - c) * (.2 + .8 * s) * (.2 + .8 * f * f) * .05;
   }
   for (let i = 0; i < n; i++) l[i] = r[i] = i < x ? flame[i] * Math.sqrt(i / x) + flame[n + i] * Math.sqrt(1 - i / x) : flame[i];
   const busy = wander(1.1, R / 32, rand);
   for (let i = 0; i < n; i += 32) {
-    if (rand() > 38 * (.25 + 2.2 * busy() ** 3) * 32 / R) continue;
-    const u = rand(), v = .14 * (.04 + .12 * rand() + .9 * u ** 10), dec = R * (.0001 + .0013 * rand() ** 2 + (u > .94 ? .003 * rand() : 0)), soft = .3 + .7 * rand(), low = .01 + .09 * rand(), side = .3 + .4 * rand();
+    if (rand() > 60 * (.2 + 2.2 * busy() ** 3) * 32 / R) continue;
+    const u = rand(), v = .2 * (.02 + .05 * rand() + .9 * u ** 12), dec = R * (.0001 + .005 * rand() ** 2 + (u > .94 ? .003 * rand() : 0)), soft = .02 + .9 * Math.sqrt(v / .2) * (.5 + .5 * rand()), low = .01 + .09 * rand(), side = .3 + .4 * rand();
     let p = 0, q = 0;
     for (let k = 0; k < dec * 7; k++) {
       const w = (k < 2 ? (rand() < .5 ? -1.6 : 1.6) : rand() * 2 - 1) * Math.exp(-k / dec), at = (i + k) % n; p += (w - p) * soft; q += (p - q) * low;
@@ -72,7 +73,7 @@ export function flute(R, rand = Math.random) {
     ph += TAU * f * (1 + .0045 * vib - .012 * (1 - Math.min(1, amp / (q.v * .8))) + .0022 * (rough() - .5)) / R;
     const loud = amp * (1 + .13 * vib), w = rand() * 2 - 1;
     const tone = Math.sin(ph) + .2 * loud * Math.sin(2 * ph + .6) + .13 * loud * loud * Math.sin(3 * ph + 1.1) + .035 * loud * loud * Math.sin(4 * ph) + .015 * loud ** 3 * Math.sin(5 * ph);
-    a[i] = .15 * loud * tone + tube(w, f, 9, R) * loud * .075 + air(w, 1900 + 700 * amp, .7, R) * (.016 * amp + .05 * puff);
+    a[i] = .15 * loud * tone + tube(w, f, 9, R) * loud * .075 + air(w, 1500 + 400 * amp, 1.2, R) * (.006 * amp + .035 * puff);
   }
   return a;
 }
