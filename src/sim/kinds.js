@@ -228,11 +228,23 @@ export class Kinds {
       if (!made) return;
       x = this.mind(s, k).find((e) => e.w === made);
     }
-    const w = x.w, form = this.cur(w);
+    const guess = this.hears(h, k, x.w, view);
+    if (log) this.said.push(i.year, v.id, s.id, x.w, this.cur(x.w), at, made ? 2 : guess === at ? 1 : 0);
+    if (L) this.settle(s, h, k, x, at, guess, view, young);
+  }
+
+  // Which of the ones in view would this word mean to them? -1 if none.
+  hears(h, k, w, view) {
+    const form = this.cur(w);
     let guess = -1, g = .04;
     for (const y of this.mind(h, k)) if (y.w === w || this.cur(y.w) === form) for (const j of view) if (y.a[j] > g) { g = y.a[j]; guess = j; }
-    if (log) this.said.push(i.year, v.id, s.id, w, form, at, made ? 2 : guess === at ? 1 : 0);
-    if (!L) return;
+    return guess;
+  }
+
+  // s said x of the one at `at`, and h took it for `guess`. What each believes after.
+  // A stranger's words come through here like anyone's.
+  settle(s, h, k, x, at, guess, view, young) {
+    const { rng } = this, { w } = x;
     if (guess === at) {
       this.align(s, k, w, at, .04, view); this.align(h, k, w, at, young ? .1 : .05, view);
       return;

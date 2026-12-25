@@ -6,6 +6,7 @@
 
 import { W, H } from '../sim/world.js';
 import { CI } from '../sim/concepts.js';
+import { caught } from './sorts.js';
 
 const cl = (x) => (x < 0 ? 0 : x > 1 ? 1 : x), mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
 const sm = (a, b, x) => { const t = cl((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -73,7 +74,9 @@ export class Shore {
   at(k) {
     if (k === 'sun') { const s = cl(this.day / .84); return [this.w * (this.tall ? .97 - .4 * s : .9 - .3 * s) * (.55 + .45 * 1), this.horizon * (1.02 - Math.sin(Math.min(1, s * .93 + .09) * Math.PI) * .84)]; }
     if (this.loose && this.loose.includes(k)) return this.at('loose' + this.loose.indexOf(k));
+    if (k.startsWith('kind')) { const m = this.mat(), n = this.laid; return [m.x + m.w * (+k[4] + .5) / n, m.y + m.h * .4]; }
     const p = PLACE[k][this.tall ? 0 : 1], q = [p[0] * this.w, p[1] * this.sh];
+    if (this.room && (k.startsWith('who') || k === 'dog')) q[1] -= this.room * this.sh * (this.tall ? k === 'dog' ? .085 : .035 : .055); // they step back to make room
     if (k === 'mountain' && this.peak) return [this.peak[0], this.peak[1] + this.sh * .05];
     if (k === 'house' || k === 'tree') q[1] = this.top(q[0]) + this.sh * (k === 'tree' ? .012 : .05);
     if (k === 'owl') { const [x, y] = this.at('tree'); return [x + this.sh * .035, y - this.sh * (this.tall ? .085 : .11)]; }
@@ -83,8 +86,14 @@ export class Shore {
     return q;
   }
 
+  // Supper, side by side on a mat at everybody's feet.
+  mat() { const { w, sh, tall } = this, W = tall ? w * .8 : Math.min(w * .5, sh * .95); return { x: tall ? w * .185 : (w - W) / 2, y: sh * (tall ? .872 : .885), w: W, h: sh * (tall ? .122 : .112) }; }
+  lay(sorts) { if (sorts) { this.tray = { sorts, t: 0, going: false }; this.laid = sorts.length; } else if (this.tray) this.tray.going = true; for (const k of [...this.labels.keys()]) if (k.startsWith('kind')) this.labels.delete(k); }
+  // While it is there, there is nothing else to look at.
+  things() { return this.tray && !this.tray.going ? this.tray.sorts.map((_, k) => 'kind' + k) : this.about(); }
+
   // What is here to be pointed at, at this hour.
-  things() {
+  about() {
     const { day, stand } = this, { env } = stand, here = (k) => !!this.loose && this.loose.includes(k), rare = (k) => !!this.rare && this.rare.includes(k);
     return THINGS.filter((k) => ({
       sun: day < .84, moon: day > .86, star: day > .9, cloud: day < .9, gull: day < .84, flower: day < .9, dog: true, reed: env.marsh > .3, heron: env.marsh > .3 && day < .86, house: true,
@@ -228,15 +237,18 @@ export class Shore {
     this.surf(g, t, L);
     this.tinted(g, L, 'beach', this.beach);
     // things that stand about, far to near
-    const c = this.things(), has = (k) => c.includes(k);
+    const c = this.about(), has = (k) => c.includes(k);
+    if (this.tray) { const m = this.tray; m.t += dt; this.room = m.going ? Math.max(0, this.room - dt * 1.4) : Math.min(1, (this.room || 0) + dt * 1.1); if (m.going && !this.room) this.tray = null; }
+    const under = this.room && (this.tall || this.w < 900) ? 1 - sm(0, .5, this.room) : 1; // on a small beach the mat covers what the sea left
     this.lit = L.all;
     if (has('gull')) this.gulls(g, t); if (has('eagle')) this.eagle(g, t);
     g.save();
     this.houses(g, t, night); this.oak(g, t); if (has('owl')) this.owl(g, t); if (has('goat')) this.goat(g, t);
     if (has('heron')) this.heron(g, t); if (has('reed')) this.reeds(g, t); if (has('flower')) this.flowers(g, t);
     this.wreck(g);
-    this.stone(g); if (has('shell')) this.shell(g); if (has('fish')) this.fish(g);
+    this.stone(g); g.globalAlpha = this.room ? 1 - sm(0, .5, this.room) : 1; if (has('shell')) this.shell(g); if (has('fish')) this.fish(g); g.globalAlpha = under;
     for (const k of this.loose || []) if (!this.held || this.held.c !== CI[k]) this.flotsam(g, k, t);
+    g.globalAlpha = 1; if (this.tray) this.supper(g);
     this.dog(g, t); this.fire(g, t, night);
     for (const b of this.thoughts) if (b.k && !b.pic) this.sketch(b); // before anybody is standing in the way
     for (const p of this.people.slice().sort((a, b) => this.at('who' + a.k)[1] - this.at('who' + b.k)[1])) this.figure(g, p, dt, t, night);
@@ -390,6 +402,20 @@ export class Shore {
     g.fillStyle = this.k(C); g.beginPath(); g.moveTo(x - s * .5, y - s * .2); g.quadraticCurveTo(x + s * .1, y - s * .44, x + s * .66, y - s * .2); g.quadraticCurveTo(x + s * .78, y + s * .2, x + s * .5, y + s * .24); g.quadraticCurveTo(x, y + s * .36, x - s * .42, y + s * .2); g.fill(); g.beginPath(); g.moveTo(x + s * .66, y - s * .2); g.lineTo(x + s * .86, y - s * .38); g.lineTo(x + s * .72, y - s * .04); g.fill();
     g.beginPath(); g.moveTo(x - s * .5, y + s * .12); g.lineTo(x - s * .78, y - s * .5); g.lineTo(x - s * .5, y - s * .62); g.lineTo(x - s * .2, y - s * .2); g.fill(); g.beginPath(); g.ellipse(x - s * .82, y - s * (.52 - chew), s * .27, s * .15, .5 - .9, 0, TAU); g.fill(); g.fillStyle = this.k(D); g.beginPath(); g.moveTo(x - s * .9, y - s * .38); g.lineTo(x - s * .92, y - s * .12); g.lineTo(x - s * .76, y - s * .38); g.fill(); g.beginPath(); g.ellipse(x - s * .5, y - s * .6, s * .15, s * .055, .3, 0, TAU); g.fill(); g.strokeStyle = this.k([112, 92, 84]); g.lineWidth = s * .075; for (const u of [0, .09]) { g.beginPath(); g.moveTo(x - s * (.68 - u), y - s * .66); g.quadraticCurveTo(x - s * (.6 - u), y - s * 1.02, x - s * (.32 - u), y - s * .98); g.stroke(); } g.fillStyle = this.k([32, 26, 34]); g.beginPath(); g.arc(x - s * .82, y - s * .57, s * .035, 0, TAU); g.fill();
   }
+  supper(g) {
+    const { x, y, w, h } = this.mat(), { sorts, t } = this.tray, a = sm(.3, 1, this.room), in_ = h * .16; if (a <= 0) return;
+    g.save(); g.globalAlpha = a;
+    const edge = (o = 0) => { g.beginPath(); g.moveTo(x + in_ - o, y - o * .5); g.lineTo(x + w - in_ + o, y - o * .5); g.lineTo(x + w + o, y + h + o * .5); g.lineTo(x - o, y + h + o * .5); g.closePath(); };
+    g.save(); g.translate(-3, 4); edge(1); g.fillStyle = 'rgba(52,40,66,.3)'; g.fill(); g.restore();
+    const f = g.createLinearGradient(x, y, x + w, y + h); f.addColorStop(0, this.k([176, 146, 96])); f.addColorStop(1, this.k([214, 186, 130])); edge(); g.fillStyle = f; g.fill();
+    g.save(); g.clip(); const rows = 9, cols = Math.round(w / (h / rows * 2.2));
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) { const c = lattice[(j * 57 + i * 13) & 4095]; g.fillStyle = (i + j) % 2 ? this.k([120, 90, 62], .13 + c * .1) : this.k([246, 224, 172], .18 + c * .14); g.fillRect(x + i * w / cols, y + j * h / rows, w / cols - 1, h / rows - 1); }
+    g.strokeStyle = this.k([136, 70, 56], .75); g.lineWidth = h * .03; for (const u of [.018, .982]) { g.beginPath(); g.moveTo(x + in_ + (w - 2 * in_) * u, y); g.lineTo(x + w * u, y + h); g.stroke(); } g.restore();
+    g.strokeStyle = this.k([190, 160, 108]); g.lineWidth = 1.1; g.beginPath(); for (let k = 0; k <= 12; k++) { const u = k / 12, l = 4 + lattice[k * 7] * 3; for (const s of [0, 1]) { const ex = s ? x + w - in_ * (1 - u) : x + in_ * (1 - u); g.moveTo(ex, y + h * u); g.lineTo(ex + (s ? l : -l), y + h * u + lattice[k * 11 + s] * 3); } } g.stroke();
+    // put down one after another
+    sorts.forEach((s, k) => { const u = sm(0, .45, t - 1.1 - k * .4); if (!u) return; const [cx, cy] = this.at('kind' + k); g.globalAlpha = a * u; caught(g, s, cx, cy - (1 - u) * h * .7, Math.min(w / sorts.length * .86, h * 1.32), (c, q) => this.k(c, q)); });
+    g.restore();
+  }
   // things out of the wreck, lying where the water left them
   flotsam(g, k, t) { const [x, y] = this.at(k), s = this.sh * .032; this.shadow(g, x, y + s * .5, s * 1.1, .32); g.save(); g.translate(x, y); g.rotate(k === 'flute' ? .32 : k === 'pot' ? .5 : k === 'drum' ? -.16 : 0); GIFT[CI[k]](g, s, (c, a) => this.k(c, a), t); g.restore(); }
 
@@ -507,7 +533,8 @@ export class Shore {
   // --- words on the air, and rings round things --------------------------------------
 
   spot(k) { return typeof k === 'string' && k.startsWith('who') ? (() => { const p = this.people.find((q) => 'who' + q.k === k); return p && p.head ? [p.head[0], p.head[1] + this.u * .2] : this.at(k); })() : k === 'moon' && this.moonAt ? this.moonAt : (([x, y]) => [x, y - this.sh * (MIDDLE[k] || 0)])(this.at(k)); }
-  size(k) { return k.startsWith('who') ? this.u * .3 : SPAN[k] * this.sh * .5; }
+  size(k) { return k.startsWith('kind') ? Math.min(this.mat().w / this.laid * .49, this.mat().h * .62) : k.startsWith('who') ? this.u * .3 : SPAN[k] * this.sh * .5; }
+  ringAll(color, life = 3) { this.marks = this.things().map((k) => ({ k, color, t: 0, life })); }
   ring(k, color = '#fff4dc', life = 3) { this.marks = this.marks.filter((m) => m.color !== color); if (k) this.marks.push({ k, color, t: 0, life }); }
   word(text, at, { color = '#fff', big = 1, life = 2.6, id = '' } = {}) { this.words = (this.words || []).filter((w) => (w.id !== id || w.t > .8) && w.at !== at); this.words.push({ text, at, color, big, life, id, t: 0 }); }
 
@@ -520,8 +547,9 @@ export class Shore {
       for (const [st, lw] of [['rgba(16,30,40,.35)', 4], [m.color, 1.9]]) { g.globalAlpha = a; g.strokeStyle = st; g.lineWidth = lw; g.beginPath(); for (let k = 0; k <= 60 * u; k++) { const q = -1.9 + k / 60 * (TAU + .35), w = 1 + .035 * Math.sin(q * 2 + 1) + k * .0009; g.lineTo(x + Math.cos(q) * r * w * 1.08, y + Math.sin(q) * r * w * .95); } g.stroke(); }
     }
     const put = (text, x, y, size, color, a) => { g.globalAlpha = a; g.font = `italic ${size}px ${FONT}`; const w = g.measureText(text).width / 2 + 10; x = Math.max(w, Math.min(this.w - w, x)); g.strokeStyle = 'rgba(14,30,38,.62)'; g.lineWidth = size * .19; g.strokeText(text, x, y); g.fillStyle = color; g.fillText(text, x, y); };
-    const now = this.things();
-    for (const [k, l] of this.labels) if (now.includes(k) && !this.hush) { l.t = Math.min(1, (l.t || 0) + dt); const [x, y] = this.spot(k); put(l.text, x, Math.min(this.sh - 6, y + this.size(k) * .95 + 8), l.sure ? 19 : 17, l.sure ? '#ffe9c4' : '#dfe6e0', (l.sure ? 1 : .72) * l.t); }
+    const now = this.things(), fit = (text, size, room) => { g.font = `italic ${size}px ${FONT}`; return Math.max(12, Math.min(size, size * room / g.measureText(text).width)); };
+    for (const [k, l] of this.labels) if (now.includes(k) && k.startsWith('kind') && !this.hush) { l.t = Math.min(1, (l.t || 0) + dt); const m = this.mat(), room = m.w / this.tray.sorts.length - 8; put(l.text, this.at(k)[0], m.y + m.h * .95, fit(l.text, 21, room), l.sure ? '#ffe9c4' : '#f1ede0', l.t); }
+    for (const [k, l] of this.labels) if (now.includes(k) && !k.startsWith('kind') && !this.hush) { l.t = Math.min(1, (l.t || 0) + dt); const [x, y] = this.spot(k); put(l.text, x, Math.min(this.sh - 6, y + this.size(k) * .95 + 8), l.sure ? 19 : 17, l.sure ? '#ffe9c4' : '#dfe6e0', (l.sure ? 1 : .72) * l.t); }
     this.words = (this.words || []).filter((w) => (w.t += dt) < w.life);
     for (const w of this.words) { const u = w.t / w.life, [x, y] = typeof w.at === 'string' ? (w.at.startsWith('who') ? (this.people.find((q) => 'who' + q.k === w.at) || {}).head || this.at(w.at) : this.spot(w.at)) : w.at; put(w.text, x, Math.max(44, y - 12 - 16 * (1 - (1 - u) ** 2)), (this.tall ? 32 : 36) * w.big, w.color, Math.min(1, w.t * 5, (w.life - w.t) * 2)); }
     g.globalAlpha = 1;
@@ -533,7 +561,7 @@ export class Shore {
     let best = null, b = 1.25;
     for (const k of this.things()) { const [a, c] = this.spot(k), r = Math.max(26, this.size(k)), q = Math.hypot(x - a, y - c) / r; if (q < 1.25 && q * (r / 60 + .5) < b) { b = q * (r / 60 + .5); best = k; } }
     if (people) for (const p of this.people) if (p.box && x > p.box[0] && x < p.box[0] + p.box[2] && y > p.box[1] && y < p.box[1] + p.box[3]) return best && b < .5 ? best : 'who' + p.k;
-    if (!best) { if (y > this.horizon && y < this.edge(x) - 4 && x > this.w * .35) return 'sea'; if (this.peak && y < this.horizon && y > this.peak[1] && Math.abs(x - this.peak[0]) < this.w * .2) return 'mountain'; }
+    if (!best && !this.tray) { if (y > this.horizon && y < this.edge(x) - 4 && x > this.w * .35) return 'sea'; if (this.peak && y < this.horizon && y > this.peak[1] && Math.abs(x - this.peak[0]) < this.w * .2) return 'mountain'; }
     return best;
   }
 }

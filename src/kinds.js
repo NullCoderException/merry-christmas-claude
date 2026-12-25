@@ -123,9 +123,11 @@ export class KindPages {
     const { p, e, h } = this, v = h.i.villages[x.v], I = IDEAS[x.k];
     if (!h.alive(v, x.y)) return null;
     if (x.type === 'one') return [`In ${p.village(v, x.y)} they have given up telling one ${gloss(I.c)} from another. One word will do.`, 2];
-    if (x.n > 1 && x.n < 5) return null;
+    const guest = h.i.visit && h.i.visit.kin.some((r) => e.k.words[r.w].root === e.k.words[x.w].root);
+    if (x.n > 1 && x.n < 5 && !guest) return null;
     const st = e.k.of[v.id].top[I.k], s = st.findIndex((T) => { for (let j = 0; j < T.length; j += 3) if (T[j] === x.y) return T[j + 1] === x.w; return false; });
     if (s < 0) return null;
+    if (guest) return [`In ${p.village(v, x.y)} they say ${this.link(x.w, x.y)} for one kind of ${gloss(I.c)} now. It is ${h.i.visit.mine ? 'your' : 'the stranger’s'} word: ${e.pic(I, s, x.w)}`, 4];
     return [`In ${p.village(v, x.y)} ${x.n === 1 ? `one word for ${q(I.c)} is no longer enough. This is ${this.link(x.w, x.y)}:` : `they now have ${num(x.n)} words for ${q(I.c)}. The latest is ${this.link(x.w, x.y)}:`} ${e.pic(I, s, x.w)}`, x.n === 1 ? 1.6 : 2.2];
   }
 

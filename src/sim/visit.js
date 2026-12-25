@@ -10,20 +10,23 @@
 import { Rng } from './rng.js';
 import { CONCEPTS, CI, N } from './concepts.js';
 import { K } from './sim.js';
+import { IDEAS } from './kinds.js';
 import { SEG, ID, isV, sayable, nuclei } from './phonology.js';
 
+const LAID = 4;              // how many of a kind are laid out side by side
 const HELD = .05;            // below this nobody would come out with a word
 export const LONGEST = 9;    // sounds in a word a stranger may bring
 // Things a castaway might still have with them, if nobody here has made one.
 export const GIFTS = ['flute', 'lamp', 'drum', 'pot', 'rope'].map((x) => CI[x]);
 
+const spelt = (segs) => segs.join();
 export const canLand = (island, v) => v.ended < 0 && island.world.sites[v.site].env.sea > .45 && v.people.length > 9;
 
 export class Visit {
-  constructor(island, village, version = 2) {
+  constructor(island, village, version = 3) {
     const v = island.villages[village], { year } = island;
     if (!v || !canLand(island, v)) throw new Error('nowhere to land');
-    Object.assign(this, { i: island, v, came: year, left: -1, stays: false, log: [], marks: [], events: [], over: false, name: null, version, told: new Map() });
+    Object.assign(this, { i: island, v, came: year, left: -1, stays: false, log: [], marks: [], events: [], over: false, name: null, version, told: new Map(), tray: null, toldKinds: [], kin: [] });
     const rng = new Rng(`${island.seed}/visit/${year}/${village}`), age = (p) => island.age(p);
     const from = (test) => { const all = v.people.filter((p) => test(age(p)) && !this.company.includes(p)), named = all.filter((p) => p.name >= 0); return named.length ? rng.pick(named) : all.length ? rng.pick(all) : null; };
     this.company = [];
@@ -106,6 +109,76 @@ export class Visit {
     }
     return { l, made, n };
   }
+
+  // --- one idea, several words -----------------------------------------------
+  // Supper is laid out side by side, and somebody says which is which. What gets
+  // laid out depends on what is caught here and which of it they have words for.
+
+  // The word this person would use to pick one out of those laid out, or 0.
+  kindWord(who, k, s, view) { const x = this.i.kinds.choose(this.company[who], k, s, view); return x ? x.w : 0; }
+
+  // Without `who` and `sorts` they are chosen; a replay says what they were.
+  lay(k = 0, who = -1, sorts = null) {
+    const { i, v } = this, { kinds } = i;
+    if (!kinds) return null;
+    if (!sorts) {
+      const near = kinds.state(v).near[k], about = IDEAS[k].sorts.map((x) => x.s).filter((s) => near[s] > .12);
+      for (const w of [0, 2]) {
+        const r = new Rng(`${i.seed}/supper/${i.year}/${v.id}/${k}`), forms = new Set(), named = [], more = [], none = [];
+        for (const s of r.shuffle(about.slice())) {
+          const l = this.kindWord(w, k, s, about), f = l && kinds.cur(l);
+          if (!l) none.push(s); else if (forms.has(f)) more.push(s); else { forms.add(f); named.push(s); }
+        }
+        // one without a word of its own goes last, if there is one
+        const last = none.slice(0, 1), row = [...[...named, ...more].slice(0, LAID - last.length), ...last];
+        if (new Set(row.map((s) => this.kindWord(w, k, s, row)).filter(Boolean).map((l) => kinds.cur(l))).size > 1) { who = w; sorts = row; break; }
+      }
+      if (!sorts) return null;
+    }
+    this.log.push(['l', who, k, sorts]);
+    return this.tray = { k, who, sorts };
+  }
+
+  // They point at one of them and say which it is.
+  teach(s) {
+    const { k, who, sorts } = this.tray, w = this.kindWord(who, k, s, sorts);
+    this.log.push(['t', who, k, [s]]);
+    if (w) { this.i.kinds.learn(this.guest, k, w, s, .3); if (!this.toldKinds.some((x) => x.k === k && x.s === s)) this.toldKinds.push({ k, s, w }); }
+    return w;
+  }
+
+  // They say one of the words, and the stranger points.
+  pick(s, pointed) {
+    const { k, who, sorts } = this.tray, w = this.kindWord(who, k, s, sorts), { kinds } = this.i;
+    this.log.push(['p', who, k, [s, pointed]]);
+    if (!w) return false;
+    const ok = this.kindWord(who, k, pointed, sorts) === w;
+    if (ok) for (const p of [this.company[who], this.guest]) { if (p === this.guest) kinds.learn(p, k, w, pointed, .3); kinds.align(p, k, w, pointed, .04, sorts); } else kinds.learn(this.guest, k, w, s, .3);
+    return ok;
+  }
+
+  // The stranger points at one and says something. If it is only the plain word, it changes nothing.
+  sayKind(s, segs) {
+    const { i, v, guest } = this, { kinds } = i, { k, who, sorts } = this.tray, h = this.company[who], form = i.nativize(segs, v), same = spelt(form);
+    this.log.push(['w', who, k, [s], segs]);
+    const plain = i.best(h, IDEAS[k].c);
+    if (plain && spelt(i.segs(plain)) === same) return { plain: true, form };
+    let w = 0, a = 0, made = false;
+    for (const p of [guest, h]) for (const x of kinds.mind(p, k)) if (spelt(kinds.segs(x.w)) === same && x.a[s] + .01 > a) { a = x.a[s] + .01; w = x.w; }
+    if (!w) for (const x of kinds.state(v).words) if (kinds.words[x].k === k && spelt(kinds.segs(x)) === same) { w = x; break; }
+    if (!w) {
+      // a word of theirs for something else, or one nobody has heard before
+      let c = 0, l = 0;
+      for (; c < N && !l; c++) { const b = i.best(h, c); if (b && spelt(i.segs(b)) === same) { l = b; break; } }
+      w = kinds.make(v, k, form.slice(), l ? 'stretch' : 'stranger', { by: guest.id, s, ...(l ? { parts: [c], of: [l] } : {}) });
+      this.kin.push({ w, k, s }); made = true;
+    }
+    kinds.learn(guest, k, w, s, .35);
+    const has = kinds.choose(h, k, s, sorts), guess = kinds.hears(h, k, w, sorts), knew = this.kindHeld(h, k, w, s);
+    if (i.opt.learning) kinds.settle(guest, h, k, kinds.mind(guest, k).find((x) => x.w === w), s, guess, sorts, i.age(h) < 16);
+    return { w, made, form, ok: guess === s, guess, had: has ? has.w : 0, learned: guess !== s && this.kindHeld(h, k, w, s) > knew };
+  }
+  kindHeld(p, k, w, s) { const x = this.i.kinds.mind(p, k).find((y) => y.w === w); return x ? x.a[s] : 0; }
 
   // Go in the spring, or live out a life here.
   end(stays) {
@@ -240,11 +313,12 @@ export function hear(text) {
 const AZ = '0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ', B = 61;
 const put = (n) => (n < B ? AZ[n] : '_' + AZ[n - B]);
 const wide = (n) => AZ[Math.floor(n / 62)] + AZ[n % 62];
-const OPS = 'nagsce';
+const OPS = 'nagsce', KINDS = 'ltpw'; // the second lot came with version 3
 
 export function pack(visit) {
   let s = visit.version + wide(visit.came) + wide(visit.v.id), view = null;
   for (const [op, who, c, segs = [], seen] of visit.log) {
+    if (KINDS.includes(op)) { s += AZ[(OPS.length + 1 + KINDS.indexOf(op)) * 4 + who] + AZ[c] + AZ[segs.length] + segs.map((x) => AZ[x]).join('') + (op === 'w' ? AZ[seen.length] + seen.map(put).join('') : ''); continue; }
     if (seen && JSON.stringify(seen) !== view) { view = JSON.stringify(seen); s += AZ[OPS.length * 4] + wide(seen.length) + seen.map(wide).join(''); }
     s += AZ[OPS.indexOf(op) * 4 + who] + wide(c) + (op === 'g' ? wide(segs[0]) : 'nsc'.includes(op) ? AZ[segs.length] + segs.map(put).join('') : '');
   }
@@ -258,12 +332,19 @@ export function unpack(text) {
   const sound = () => { let n; if (text[at] === '_') { at++; n = B + ch(); } else n = ch(); if (!SEG[n]) throw new Error('no such sound'); return n; };
   const idea = () => { const c = two(); if (c >= N) throw new Error('no such idea'); return c; };
   const version = ch();
-  if (version !== 1 && version !== 2) throw new Error('another kind of visit');
+  if (version < 1 || version > 3) throw new Error('another kind of visit');
   const out = { version, year: two(), village: two(), log: [] };
-  let view = [];
+  let view = [], tray = null;
   while (at < text.length) {
     const k = ch(), op = OPS[k >> 2], who = k & 3;
     if (k >> 2 === OPS.length) { view = Array.from({ length: two() }, idea); continue; }
+    const kind = KINDS[(k >> 2) - OPS.length - 1];
+    if (kind && version > 2 && who < 3) {
+      const c = ch(), sorts = Array.from({ length: ch() }, ch), row = [kind, who, c, sorts], want = { t: 1, p: 2, w: 1 }[kind];
+      if (kind === 'l') { if (!IDEAS[c] || sorts.length < 2 || sorts.length > LAID || new Set(sorts).size < sorts.length || sorts.some((s) => !IDEAS[c].sorts[s])) throw new Error('nothing to lay out'); tray = row; } else if (!tray || tray[1] !== who || tray[2] !== c || sorts.length !== want || sorts.some((s) => !tray[3].includes(s))) throw new Error('not laid out');
+      if (kind === 'w') { const w = Array.from({ length: ch() }, sound); if (!sayable(w) || w.length > LONGEST + 6) throw new Error('nobody could say that'); row.push(w); }
+      out.log.push(row); continue;
+    }
     if (!op || who > 2) throw new Error('not a visit');
     const c = idea(), row = [op, who, c];
     if (op === 'g') row.push([idea()]);
@@ -289,6 +370,8 @@ export function replay(island, { version, village, log }) {
     if (op === 'g') x.answer(who, c, segs[0]);
     if (op === 's') x.say(who, c, segs, view);
     if (op === 'c' && x.gifts.includes(c) && !x.v.tech.has(c)) x.give(c, segs);
+    if (op === 'l') x.lay(c, who, segs);
+    if ('tpw'.includes(op) && x.tray) { if (op === 't') x.teach(segs[0]); if (op === 'p') x.pick(...segs); if (op === 'w') x.sayKind(segs[0], view); }
     if (op === 'e') x.end(who === 1);
   }
   return x;

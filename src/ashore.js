@@ -8,6 +8,7 @@ import { Island } from './sim/sim.js';
 import { CONCEPTS, CI } from './sim/concepts.js';
 import { spell } from './sim/phonology.js';
 import { Rng } from './sim/rng.js';
+import { IDEAS } from './sim/kinds.js';
 import { Visit, hear, canLand } from './sim/visit.js';
 import { makeVoice } from './voice/synth.js';
 import { Shore, THINGS } from './ui/shore.js';
@@ -72,7 +73,7 @@ export class Ashore {
   keep(segs) { const s = spell(segs); this.words.delete(s); this.words.set(s, segs.slice()); }
   // what you have been told stays beside the thing, and brightens once you have used it and been understood
   label(thing, segs, sure = true) { const was = this.shore.labels.get(thing), text = spell(segs); this.shore.labels.set(thing, { text, t: was && was.text === text ? 1 : 0, sure: sure || (!!was && was.sure && was.text === text) }); }
-  enter(k) { const p = this.visit.company[k]; this.shore.people.push({ k, id: p.id, age: this.island.age(p), come: 0 }); }
+  enter(k) { if (this.person(k)) return; const p = this.visit.company[k]; this.shore.people.push({ k, id: p.id, age: this.island.age(p), come: 0 }); }
 
   // --- a word of your own ---------------------------------------------------------
 
@@ -80,6 +81,8 @@ export class Ashore {
     const mine = this.turn, form = $('make'), box = $('noise');
     form.hidden = false; box.value = ''; $('low').hidden = !voice; $('sounds').textContent = '';
     this.tell(ask);
+    // the hands take up more room now: keep whatever is on the mat in sight
+    if (this.shore.tray) { const m = this.shore.mat(); $('shore').style.transform = `translateY(${-Math.max(0, m.y + m.h + 12 - $('tell').getBoundingClientRect().top)}px)`; }
     try {
       return await new Promise((ok, no) => {
         const leave = setInterval(() => { if (mine !== this.turn) { clearInterval(leave); no(new Gone()); } }, 200), done = (x) => { clearInterval(leave); ok(x); };
@@ -90,7 +93,7 @@ export class Ashore {
         $('offer').replaceChildren(...[...chips.map(([t, w]) => [t, w]), ...(quiet ? [[quiet, null]] : [])].map(([t, w]) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'chip' + (w ? ' w' : ''); b.textContent = t; b.onclick = () => done(w); return b; }));
         if (matchMedia('(hover:hover)').matches) box.focus();
       });
-    } finally { form.hidden = true; $('offer').replaceChildren(); $('hands').style.bottom = ''; }
+    } finally { form.hidden = true; $('shore').style.transform = ''; $('offer').replaceChildren(); $('hands').style.bottom = ''; }
   }
   babble() { const r = new Rng(String(Math.random())), C = ['p', 't', 'k', 'm', 'n', 's', 'l', 'r', 'w', 'h', 'b', 'd', 'sh'], V = ['a', 'e', 'i', 'o', 'u', 'a']; let s = ''; for (let i = 0, n = 1 + r.weighted([1, 7, 3]); i < n; i++) s += r.pick(C) + r.pick(V); if (r.chance(.3)) s += r.pick(['n', 's', 'l', 'm', 'k']); return hear(s); }
   pickVoice(low) { this.lowVoice = low; for (let id = this.visit.guest.id; ; id++) if ((makeVoice({ id, age: 27 }).f0 < 160) === low) { this.myVoice = id; break; } $('low').textContent = low ? 'Speak higher' : 'Speak lower'; }
@@ -111,7 +114,7 @@ export class Ashore {
       if (!v || !canLand(i, v)) v = i.villages.filter((x) => canLand(i, x)).sort((a, b) => b.people.length - a.people.length)[0];
       if (!v) { this.close(); return null; }
       this.visit = new Visit(i, v.id); this.visit.mine = true; this.words = new Map(); this.said = new Set(); this.with = 0; this.pickVoice(Math.random() < .5);
-      Object.assign(this.shore, { people: [], day: .03, dayTo: .03, held: null, mine: null, thoughts: [], words: [], look: null, hush: false,
+      Object.assign(this.shore, { people: [], day: .03, dayTo: .03, held: null, mine: null, thoughts: [], words: [], look: null, hush: false, tray: null, room: 0,
         loose: this.visit.gifts.filter((c) => c !== CI.boat).map((c) => CONCEPTS[c].id), rare: ['goat', 'eagle', 'owl'].filter((k) => this.visit.named(CI[k]) < .6) }); this.shore.labels.clear();
       const site = i.world.sites[v.site];
       await this.wait(1200);
@@ -161,11 +164,14 @@ export class Ashore {
   glide(to, ms) { const s = this.shore, from = s.day, t0 = performance.now(), mine = this.turn, id = this.gliding = (this.gliding || 0) + 1; s.dayTo = to; const go = () => { if (mine !== this.turn || id !== this.gliding) return; const u = Math.min(1, (performance.now() - t0) / ms * this.speed); s.day = from + (to - from) * u * u * (3 - 2 * u); if (u < 1) requestAnimationFrame(go); }; go(); }
 
   async talkOn() {
+    let fed = false;
     for (let n = 0; this.shore.dayTo < .82; n++) {
+      if (n === 6) { fed = true; await this.supper(); }
       if (n === 4) { this.enter(1); this.with = 1; this.tell('A child has come to look at you, and would like a turn.'); await this.wait(2600); this.look(0, null); }
       if (n % 3 === 2) await this.theirs(); else if (await this.yours(n > 2 ? 'Let the day go by' : null, n)) break;
       this.day(.066);
     }
+    if (!fed) await this.supper();
   }
 
   // They say something, and wait to see where you look.
@@ -184,6 +190,67 @@ export class Ashore {
     }
     this.shore.mine = null;
   }
+
+  // Supper is laid out, and it turns out that one word was not all there was to say.
+  async supper() {
+    const { visit, island: i, shore } = this, tray = visit.lay(0); if (!tray) return;
+    const { k: idea, who: w, sorts } = tray, plain = visit.best(w, IDEAS[idea].c), at = (n) => 'kind' + n, form = (l) => i.kinds.segs(l), named = [], bare = [];
+    this.tell('Supper has come up from the water. They put it down where you can see.');
+    this.enter(w); this.with = w; const me = this.person(w); for (const p of shore.people) { p.arm = null; p.look = null; }
+    shore.ring(null, YOU); shore.ring(null, THEY); shore.mine = null; shore.lay(sorts.map((s) => IDEAS[idea].sorts[s].id)); this.day(.05);
+    await this.wait(3600); this.tell('');
+    // all of it has one name
+    if (plain) { visit.ask(w, IDEAS[idea].c); await this.sweep(w, i.segs(plain)); this.keep(i.segs(plain)); await this.wait(1100); }
+    // and each has its own
+    for (let n = 0; n < sorts.length; n++) {
+      const l = visit.kindWord(w, idea, sorts[n], sorts); if (!l) { bare.push(n); continue; }
+      this.point(w, at(n)); await this.wait(550); visit.teach(sorts[n]); await this.speak(w, form(l), { at: at(n) }); this.label(at(n), form(l), false); named.push({ n, l, text: spell(form(l)) }); await this.wait(900);
+    }
+    this.point(w, null); shore.ring(null, THEY); await this.wait(500);
+    const all = [...new Map(named.map((x) => [x.text, x])).values()], order = new Rng(String(Math.random())).shuffle(all.slice());
+    // which is which?
+    for (const x of order.slice(0, 2)) {
+      shore.hush = true; await this.speak(w, form(x.l), { big: 1.1 }); this.tell('Which?'); me.arm = [shore.w * .5, shore.h * 1.05]; me.puzzled = 2;
+      let got; do { got = await this.choose([['Hear it again', 'again', 'chip'], ['Enough', 'enough', 'chip']], { things: true }); if (got === 'again') await this.speak(w, form(x.l), { big: 1.1 }); } while (got === 'again' || (got.k && !got.k.startsWith('kind')));
+      me.arm = null; this.tell(''); shore.hush = false; if (got === 'enough') return this.cleared();
+      const p = +got.k[4]; shore.mine = { k: got.k }; shore.ring(got.k, YOU); this.look(w, shore.spot(got.k)); await this.wait(700); this.look(w, null);
+      if (visit.pick(sorts[x.n], sorts[p]) || named.some((y) => y.n === p && y.text === x.text)) { me.nod = 1; me.glad = 2.5; this.label(got.k, form(x.l)); shore.think(w, got.k, 2.2); await this.wait(1600); } else { me.shake = 1; await this.wait(900); this.point(w, at(x.n)); await this.speak(w, form(x.l), { at: at(x.n) }); await this.wait(900); this.point(w, null); }
+      shore.mine = null; shore.ring(null, YOU); shore.ring(null, THEY);
+    }
+    // now you say one
+    const x = order[2] || order[0], chips = () => new Rng(String(Math.random())).shuffle([...new Map([...all.map((y) => [y.text, form(y.l)]), ...(plain ? [[spell(i.segs(plain)), i.segs(plain)]] : [])])]);
+    for (let tries = 0; tries < 3; tries++) {
+      shore.hush = true; shore.labels.delete(at(x.n)); this.point(w, at(x.n)); shore.ring(at(x.n), THEY, 60); await this.wait(600); me.look = null; me.puzzled = 3; this.tell(tries ? 'Yes. But which?' : 'And this one? You say it.');
+      const segs = await this.choose(chips().map(([s, g]) => [s, g, 'chip w'])), r = visit.sayKind(sorts[x.n], segs); this.tell(''); me.puzzled = 0;
+      await this.speak('you', segs, { at: at(x.n) }); await this.wait(350);
+      if (r.plain && tries < 2) { me.nod = .7; await this.sweep(w, i.segs(plain)); await this.wait(700); continue; }
+      shore.hush = false; await this.answered(w, x.n, x.l, r); break;
+    }
+    shore.hush = false; this.point(w, null); shore.ring(null, THEY);
+    // and one they have nothing to call but what they call them all
+    if (bare.length && plain) {
+      const n = bare[0]; this.point(w, at(n)); shore.ring(at(n), THEY, 60); await this.wait(600); await this.speak(w, i.segs(plain), { at: at(n) }); await this.wait(700); me.shake = .7; await this.wait(1100); me.look = null; me.puzzled = 4;
+      const segs = await this.noise('They have nothing more to call this one. Have you?', { chips: all.map((y) => [y.text, form(y.l)]), quiet: 'No' });
+      if (segs) { const r = visit.sayKind(sorts[n], segs); this.tell(''); me.puzzled = 0; await this.speak('you', segs, { at: at(n) }); await this.wait(400); if (r.plain) { me.nod = 1; await this.wait(900); } else await this.answered(w, n, 0, r); } else me.nod = .5;
+    }
+    return this.cleared();
+  }
+  // What they make of what you called it. l: what they call it themselves, if anything.
+  async answered(w, n, l, r) {
+    const { visit, island: i, shore } = this, me = this.person(w), k = 'kind' + n, said = i.kinds.segs.bind(i.kinds); if (r.plain) return;
+    if (r.ok) { shore.think(w, k, 3); me.nod = 1; me.glad = 3; await this.speak(w, said(r.w)); this.label(k, said(r.w)); await this.wait(1300); return; }
+    if (r.guess >= 0) { me.puzzled = 2; shore.think(w, 'kind' + visit.tray.sorts.indexOf(r.guess), 2.8); await this.wait(1900); } else { me.puzzled = 2; shore.think(w, null, 1.4); await this.wait(1400); }
+    if (!l && r.learned) { me.arm = null; me.look = null; shore.think(w, k, 3.4); me.nod = .6; await this.speak(w, said(r.w), { soft: .85 }); this.label(k, said(r.w)); if (r.made) this.once('first', 'They had no word for that. Now they have yours.'); await this.wait(2200); return; }
+    me.shake = 1; await this.wait(700);
+    if (l) { this.point(w, k); await this.speak(w, said(l), { at: k }); this.label(k, said(l), false); await this.wait(1100); }
+  }
+  // An open hand passed over the whole of it.
+  async sweep(w, segs) {
+    const { shore } = this, me = this.person(w), n = shore.tray.sorts.length, from = shore.at('kind0'), to = shore.at('kind' + (n - 1)), m = shore.mat(), t0 = performance.now(), mine = this.turn, ms = 1900;
+    const go = () => { if (mine !== this.turn) return; const u = Math.min(1, (performance.now() - t0) / ms * this.speed), e = u * u * (3 - 2 * u); me.arm = me.look = [from[0] + (to[0] - from[0]) * e, from[1]]; if (u < 1) requestAnimationFrame(go); }; go();
+    shore.ringAll(THEY, 2.8); await this.wait(350); await this.speak(w, segs, { at: [m.x + m.w / 2, m.y + m.h * .5], big: 1.15 }); await this.wait(Math.max(0, ms - (performance.now() - t0))); me.arm = me.look = null;
+  }
+  async cleared() { const { shore } = this; for (const p of shore.people) { p.arm = null; p.look = null; p.puzzled = 0; } shore.marks = []; shore.mine = null; shore.hush = false; for (const p of shore.people) shore.think(p.k, null, 0); shore.lay(null); this.tell('It goes to the fire.'); this.day(.05); await this.wait(1700); this.tell(''); }
 
   // You point at something. Then ask, or say something.
   async yours(enough, n = 9) {
@@ -233,7 +300,7 @@ export class Ashore {
 
   async night() {
     const { visit } = this;
-    this.shore.ring(null, YOU); this.tell('The light is going. They make room for you by the fire.'); if (!this.person(1)) this.enter(1); this.enter(2); this.with = 2; this.glide(1, 6500); this.ear.fire(true); await this.wait(6300);
+    this.shore.ring(null, YOU); this.tell('The light is going. They make room for you by the fire.'); this.enter(1); this.enter(2); this.with = 2; this.glide(1, 6500); this.ear.fire(true); await this.wait(6300);
     for (let n = 0; n < 3; n++) if (await this.yours('Enough for tonight', 3)) break;
     if (!visit.gifts.length) { this.tell('They talk across you, not unkindly, until the fire is low.'); await this.wait(3600); return; }
     let n = 0; for (const c of visit.gifts) await this.offer(c, n++);
