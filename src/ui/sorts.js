@@ -80,6 +80,29 @@ export function picture(idea, sort, color, label = '') {
   return `<svg class="sort" viewBox="0 0 44 28" ${label ? `role="img" aria-label="${esc(label)}"` : 'aria-hidden="true"'}>${label ? `<title>${esc(label)}</title>` : ''}${SORTS[idea][sort].map(([how, d, w]) => (how === 'b' || how === 'K' ? `<path d="${d}" fill="${how === 'b' ? color : DARK}"/>` : `<path d="${d}" fill="none" stroke="${how === 's' ? color : DARK}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`)).join('')}</svg>`;
 }
 
+// The same again, but the thing itself: caught, and laid on a mat. Back, belly, fins.
+const CATCH = {
+  sprat: [[150, 176, 190], [236, 240, 234]], flat: [[142, 112, 78], [186, 158, 116]], cod: [[112, 118, 84], [216, 208, 172]], tunny: [[36, 52, 88], [176, 190, 204]],
+  red: [[186, 62, 48], [240, 150, 116]], salmon: [[110, 122, 140], [238, 178, 158]], trout: [[122, 104, 58], [226, 196, 128]], pike: [[72, 98, 62], [200, 200, 140]],
+};
+// k: a colour, under the present light
+export function caught(g, sort, x, y, width, k) {
+  const [back, belly] = CATCH[sort], many = sort === 'sprat';
+  g.save(); g.translate(x, y); g.scale(width / 44, width / 44); g.translate(-22, -14); g.lineCap = g.lineJoin = 'round';
+  for (const [how, d, w] of SORTS.fish[sort]) {
+    if (how === 's' && sort !== 'cod') continue; // the water it was in
+    const p = new Path2D(d);
+    if (how === 'b') {
+      g.save(); g.translate(many ? .8 : 1.2, many ? 1 : 1.8); g.fillStyle = 'rgba(48,34,40,.34)'; g.fill(p); g.restore();
+      const top = many ? +d.split(/[ Q]/)[1] - 3 : 5, f = g.createLinearGradient(0, top, 0, top + (many ? 6 : 17));
+      f.addColorStop(0, k(back)); f.addColorStop(.42, k(back)); f.addColorStop(.85, k(belly)); f.addColorStop(1, k(belly));
+      g.fillStyle = f; g.fill(p);
+      if (!many) { g.save(); g.clip(p); g.strokeStyle = 'rgba(255,250,232,.3)'; g.lineWidth = 1.1; g.beginPath(); g.moveTo(5, 11); g.quadraticCurveTo(18, 5, 34, 12); g.stroke(); g.restore(); }
+    } else if (how === 'K') { g.fillStyle = k([28, 26, 36]); g.fill(p); } else { g.strokeStyle = how === 's' ? k(back) : k(back.map((c) => c * .55)); g.lineWidth = w; g.stroke(p); }
+  }
+  g.restore();
+}
+
 // The same, on the map.
 const made = new Map();
 export function draw(g, idea, sort, color, x, y, width) {

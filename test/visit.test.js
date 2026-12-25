@@ -50,6 +50,46 @@ test('links from the first version still mean what they did', () => {
   assert.equal(print(i), 'b14f41cbd4e4b7a2c551ddaf5792b95c3ba8a170');
 });
 
+const kinds = (i) => createHash('sha1').update(JSON.stringify([i.kinds.events, i.kinds.words, i.kinds.forms.list, i.kinds.of.map((s) => s && s.top)])).digest('hex');
+
+test('links from before supper was laid out still mean what they did', () => {
+  const v = unpack('23e0000044vyi40D80D0Uo060D0U0Z161y2Kd1y4uA8Dg2Q41BuHg2R41BuHl00');
+  const i = grow('test-gull-1', v.year); replay(i, v);
+  while (i.year < 260) i.step();
+  assert.equal(print(i), '94f921cd346779880739bf3f0a389fd1dc5206c0');
+  assert.equal(kinds(i), '361ccc1e32cbb32d72cd9038fe0493dd0dc4f762');
+});
+
+// Supper on the mat: taught, asked, and a word of your own for one that has none.
+function supper(seed) {
+  const i = grow(seed, 200), x = new Visit(i, shore(i)), t = x.lay(0), w = t.sorts.map((s) => x.teach(s)), one = w.findIndex(Boolean), other = w.findIndex((l) => l && l !== w[one]);
+  const right = x.pick(t.sorts[one], t.sorts[one]), wrong = x.pick(t.sorts[one], t.sorts[other]), plain = x.sayKind(t.sorts[one], i.segs(x.best(t.who, CI.fish)));
+  const bare = t.sorts[w.indexOf(0)], own = bare === undefined ? null : x.sayKind(bare, hear('lumo'));
+  x.end(false); return { i, x, t, w, right, wrong, plain, own };
+}
+
+test('what is laid out has more than one name, and only names the village has', () => {
+  for (const seed of ['castaway-0', 'castaway-3', 'test-gull-1']) {
+    const { i, x, t, w, right, wrong, plain } = supper(seed);
+    assert.ok(new Set(w.filter(Boolean)).size > 1);
+    assert.ok(t.sorts.length <= 4 && t.sorts.every((s) => i.kinds.of[x.v.id].near[0][s] > .12));
+    for (const l of w) if (l) assert.equal(i.kinds.words[l].k, 0);
+    assert.equal(right, true); assert.equal(wrong, false); assert.equal(plain.plain, true);
+  }
+});
+
+test('supper is in the link too, to the letter, and leaves everything else alone', () => {
+  const { i: a, x, own } = supper('castaway-3'), code = pack(x), v = unpack(code), b = grow('castaway-3', 200), y = replay(b, v);
+  assert.ok(own.made); assert.equal(pack(y), code);
+  const c = grow('castaway-3', 200); new Visit(c, shore(c)).end(false);
+  for (let k = 0; k < 40; k++) { a.step(); b.step(); c.step(); }
+  assert.equal(kinds(a), kinds(b)); assert.equal(print(a), print(b));
+  assert.equal(print(a), print(c)); assert.notEqual(kinds(a), kinds(c));
+  const h = new History(a), pages = new VisitPages(h, new Prose(h));
+  for (const t of [200, 203, 220, 239]) { const s = pages.page(t); assert.match(s, /lumo/); assert.doesNotMatch(s, /undefined|NaN|\[object|null|Infinity/); }
+  for (const bad of [code.replace(/^3/, '2'), code.slice(0, 8) + 'zz' + code.slice(10)]) assert.throws(() => unpack(bad));
+});
+
 test('coming ashore changes nothing before the day, and something after', () => {
   const a = grow('test-gull-1', 200), b = grow('test-gull-1', 200), was = print(a);
   assert.equal(print(b), was);
