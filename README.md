@@ -26,6 +26,7 @@ and open the address it prints. Any static file server will do.
 - **Drag the timeline.** It is also the family tree of the villages.
 - **Ask "How do they say…"** something, and look for the pale lines.
 - **Ask for *fish*, then for *snow*.** Each village shows the ones it has a separate word for, in small pictures. The coast and the mountain don't agree about what is worth telling apart.
+- **Open a village and listen to what it sings.** Words the singers still understand are bright. Words that mean nothing to them any more are dim. Words they take for something else are orange. "Hear it change" sings the first line as it went in each century.
 - **Click any word** to read its whole life, back to the person who first said it, and hear it change.
 - **Be washed ashore.** Arrive as a stranger without a word, point at things, be taught, be misunderstood. Then let the centuries run and see what became of what you said.
 ![A beach with huts, a wreck and a fire. A villager points out to sea and says a word for it](docs/shore.jpg)
@@ -51,7 +52,11 @@ On the island called `quiet-heron-417`, somebody in the year 104 said "Peace is 
 
 ![The same island asked for fish. Villages on the coast show six to eight small coloured fish, one for each word they have, and villages in the hills two or three](docs/fish.jpg)
 
-**Voice.** Words are put together from about 1,300 short clips of two mouths (`mouths/`): each consonant going into each vowel and back, and each pair again as the last syllable of a word, because a real ending can't be faked with a fade. The clips came from [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), a small open speech model, which was asked for nonsense like *papa* and *kiki*. It never says a word of the island's languages. Those are joined here from half-clips, one turn of the vocal folds at a time, and the timing, the melody, the pitch and the size of each villager's throat are worked out in the page. Until the clips arrive, or if they can't, a simulated throat speaks instead: a row of short pipes from the vocal folds to the lips, with a nose off the side, after Kelly and Lochbaum. A saying is spoken in one breath, with the voice stepping down to rest at its end. Voices come from where their village is on the screen: dry when they are beside you, softer, duller and a little airier from far off, and the sea is filtered noise following two long lists of waves that never line up the same way twice in a sitting.
+**Songs.** Now and then somebody with a child to get to sleep puts a few words to a tune. Children pick it up by ear, from whoever sings it near them, and go on singing it all their lives. If a word means something to them, they may sing it the way people say it now, or swap in the word they thought they heard. If it doesn't, they sing the noises, and now and then mishear one. Songs travel with visitors and with people who leave to start a village. The changes of sound that run through everyday talk pass them by, except that nobody can sing a sound that nobody makes any more.
+
+![A lullaby 470 years old, with its tune drawn above the words. Only three of its nine words still mean to the singers what they did when it was made](docs/song.jpg)
+
+**Voice.** Words are put together from about 1,300 short clips of two mouths (`mouths/`): each consonant going into each vowel and back, and each pair again as the last syllable of a word, because a real ending can't be faked with a fade. The clips came from [Kokoro](https://huggingface.co/hexgrad/Kokoro-82M), a small open speech model, which was asked for nonsense like *papa* and *kiki*. It never says a word of the island's languages. Those are joined here from half-clips, one turn of the vocal folds at a time, and the timing, the melody, the pitch and the size of each villager's throat are worked out in the page. Until the clips arrive, or if they can't, a simulated throat speaks instead: a row of short pipes from the vocal folds to the lips, with a nose off the side, after Kelly and Lochbaum. A saying is spoken in one breath, with the voice stepping down to rest at its end. Voices come from where their village is on the screen: dry when they are beside you, softer, duller and a little airier from far off, and the sea is filtered noise following two long lists of waves that never line up the same way twice in a sitting. For singing, the same clips are laid out along the notes, and a held vowel is made from many turns of the folds at once so that it doesn't buzz.
 
 **Strangers.** You can be washed ashore at any village by the sea, from the year 40 to 1100. Up to that evening the island is the one everybody else sees. Then there is one more person on it, and history goes its own way. What you say is passed to the same few lines of code that decide whether any islander's word is understood, learned or let go. You can go in the spring, or stay, marry and be buried there. The hills behind the beach are the island's own, seen from that shore. A visit is written into its link (`#quiet-heron-417--v…`), so the same island can be opened again with you in its past.
 
@@ -64,6 +69,7 @@ On the island called `quiet-heron-417`, somebody in the year 104 said "Peace is 
 | Six things an ending could be for, and which words might be tried | Which helper wins, what it becomes, and which words end up irregular |
 | When a worn helper counts as an ending: short, and either unsayable alone or no longer like the word it came from | Whether and when that happens |
 | The sorts of fish, tree, snow, goat, wave and reed there are, where each is found, and what each brings to mind | Which of them a village tells apart, how many words it has for them, and what the words are |
+| The English shapes of the lullabies, the scales they are sung in, and that sound changes mostly pass songs by | Which songs are made, kept, carried off and forgotten, what they turn into, and what the singers think they say |
 | How likely people are to mishear, borrow, move or coin | Which words win, and what they come to mean |
 | A few cries and noises that early words can imitate | Dialects, languages, family trees |
 | The English shapes of the sayings, and all the English prose | False friends, twin words, sayings that slip |
@@ -114,6 +120,23 @@ So the difference between coast and hills comes mostly from what there is to see
 
 Two things came out differently from what I expected. I thought one word would often cover two or three sorts. It happens, but rarely: 1.04 sorts of fish to a word. And the less common ideas need all the talk they get. With talk evened out at the level I chose, separate words for snow, goats, waves and reeds all but disappear.
 
+### Do songs outlive the language they were made in?
+
+`npm run evidence:songs` takes every song still sung on six islands in the year 900 and sets each word beside the same word as people say it now. These are the songs between 250 and 500 years old.
+
+| | Change in a word as sung | As spoken | Words the singers understand |
+| --- | --- | --- | --- |
+| As it is | 0.11 | 0.38 | 13% |
+| Sound changes go through songs too | 0.27 | 0.39 | 21% |
+| Songs heard over and over, as talk is | 0.12 | 0.38 | 16% |
+| No sound change | 0.01 | 0.16 | 66% |
+
+Change runs from 0, the same sounds, to 1, nothing in common. A word that has been replaced in speech counts as changed.
+
+They do, and past 500 years there was next to no song that its singers could mostly follow. About 7% of the words in songs that old are said nowhere on the island any more. But most songs don't last. Of all those made, half were gone after about 250 years.
+
+Much of that lasting is my doing. I decided that a change of sound in everyday talk doesn't reach the songs. The second row takes that away, and then the sung words change more than twice as fast, though still more slowly than the spoken ones. I had also expected songs to last because they are learned once, in childhood, and then left alone. The third row says that makes hardly any difference.
+
 ### Does a stranger's word get a fair hearing?
 
 `npm run evidence:visits` puts strangers ashore on twelve islands in the year 200 and counts whose words are still said 10, 50 and 200 years on.
@@ -143,11 +166,11 @@ Six islands is a small sample, the thresholds are mine, and "4.7 languages" depe
 | | |
 | --- | --- |
 | `src/sim` | The world, the people, the sounds. Runs without a browser. |
-| `src/history.js`, `src/endings.js`, `src/kinds.js`, `src/stories.js`, `src/prose.js` | Asking what happened, finding the small things, saying it in English |
+| `src/history.js`, `src/endings.js`, `src/kinds.js`, `src/songs.js`, `src/stories.js`, `src/prose.js` | Asking what happened, finding the small things, saying it in English |
 | `src/sim/visit.js`, `src/ashore.js`, `src/castaway.js` | What a stranger can do, how the day goes, what became of it |
 | `src/voice` | The synthesiser |
 | `src/ui`, `src/main.js` | The painted island, the timeline, the pages |
-| `tools/evidence.js`, `tools/evidence-endings.js`, `tools/evidence-kinds.js`, `tools/evidence-visits.js` | The measurements above |
+| `tools/evidence.js`, `tools/evidence-endings.js`, `tools/evidence-kinds.js`, `tools/evidence-songs.js`, `tools/evidence-visits.js` | The measurements above |
 | `test` | `npm test` |
 
 The simulation uses only a seeded random generator and basic arithmetic, so an island should come out the same in every browser. I have only checked it in Chromium and Node, which share an engine.

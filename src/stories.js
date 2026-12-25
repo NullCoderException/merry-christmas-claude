@@ -6,7 +6,7 @@ import { q, num, list } from './prose.js';
 
 const CORES = new Set(CORE);
 
-export function find(h, p, t, ends = null, kinds = null) {
+export function find(h, p, t, ends = null, kinds = null, songs = null) {
   const out = [], i = h.i, live = h.villages(t);
   const add = (kind, weight, title, text, go) => out.push({ kind, weight, title, text, go });
 
@@ -27,6 +27,7 @@ export function find(h, p, t, ends = null, kinds = null) {
 
   if (ends) ends.tales(t, add);
   if (kinds) kinds.tales(t, add);
+  if (songs) songs.tales(t, add);
 
   const everywhere = new Map(), byForm = new Map();
   for (const v of live) {

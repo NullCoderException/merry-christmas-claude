@@ -1,7 +1,10 @@
 // Everything you can hear: the sea, faintly, and people.
 import { synth, makeVoice, phrasing, RATE } from '../voice/synth.js';
+import { sing } from '../voice/sing.js';
 import { loadMouths } from '../voice/mouth.js';
 import { fire, drum, flute } from '../voice/things.js';
+
+const AIR = 1.2;
 
 export class Ear {
   constructor() { this.on = true; this.token = 0; this.ready = false; this.mouths = loadMouths().then(() => { this.ready = true; }); }
@@ -103,6 +106,34 @@ export class Ear {
   mute(m) { this.on = !m; if (this.ctx) this.out.gain.setTargetAtTime(m ? 0 : 1, this.ctx.currentTime, .06); }
   hush() { this.token++; if (this.playing) for (const s of this.playing) { try { s.stop(); } catch { /* already over */ } } this.playing = [];
     if (this.ctx) { this.until = this.tune || 0; this.back(); } // whatever is being played goes on
+  }
+
+  // lines: [[{ segs, stress, notes }...]...], sung by one person, a breath between them.
+  // step(line, word) as each word begins; line -1 when it is over.
+  sing(lines, { who = null, at = {}, soft = 1, step, done, over = false, more = null } = {}) {
+    this.wake();
+    if (!this.ctx || !lines.length) return;
+    if (!over) this.hush();
+    const mine = this.token, c = this.ctx, voices = lines.map((_, k) => makeVoice(more ? more[k].who : who));
+    if (!this.ready) { if (!over) this.mouths.then(() => { if (mine === this.token) this.sing(lines, { who, at, soft, step, done, over, more }); }); return; }
+    this.playing = this.playing || [];
+    let t = c.currentTime + .08;
+    const line = (n) => {
+      if (mine !== this.token) return;
+      const got = sing(lines[n], { voice: voices[n] });
+      if (!got) return this.say(lines.flat(), { phrase: true, done }); // no mouths came: speak it
+      t = Math.max(t, c.currentTime + .03);
+      const b = c.createBuffer(1, got.sound.length, RATE), s = c.createBufferSource(), g = c.createGain(), haze = c.createBiquadFilter(), side = c.createStereoPanner(), echo = c.createGain(), { pan = 0, far = .1 } = (more && more[n].at) || at;
+      b.copyToChannel(got.sound, 0); s.buffer = b; g.gain.value = soft * .9 * (1 - .35 * far); haze.type = 'lowpass'; haze.Q.value = .4; haze.frequency.value = 9500 * Math.pow(.3, far); side.pan.value = pan; echo.gain.value = AIR + .6 * far * far; // a song, unlike a word, wants a little air round it
+      s.connect(haze); haze.connect(g); g.connect(side); side.connect(this.voice); side.connect(echo); echo.connect(this.air); s.start(t);
+      this.playing.push(s); this.under(); this.back(t + got.length);
+      const from = t - c.currentTime;
+      if (step) got.times.forEach((w, k) => setTimeout(() => { if (mine === this.token) step(n, k); }, (from + w) * 1000));
+      t += got.length + (more ? .75 : .42);
+      if (n + 1 < lines.length) setTimeout(() => line(n + 1), Math.max(0, from + .4) * 1000); // the next is made while this one is heard
+      else if (done || step) setTimeout(() => { if (mine === this.token) { if (step) step(-1, 0); if (done) done(); } }, (from + got.length) * 1000);
+    };
+    line(0);
   }
 
   // items: [{segs, stress, who, gap, at}]  calls step(i) as each one starts

@@ -71,7 +71,7 @@ export function makeVoice(person) {
 }
 
 // phonemes -> a list of phones with durations in ms
-function plan(segs, stress, pace) {
+export function plan(segs, stress, pace) {
   const st = stressIndex(segs, stress), out = [];
   const n = segs.length;
   for (let i = 0; i < n; i++) {
@@ -149,7 +149,7 @@ export function phrasing(n) {
   return Array.from({ length: n }, (_, i) => ({ end: i === n - 1 ? 'rest' : i === half ? 'hang' : 'on', level: 1.06 - .16 * i / n, slow: i === n - 1 ? 1.14 : i === half ? 1.12 : 1, gap: i === half ? .24 : i === n - 1 ? 0 : -.02 }));
 }
 
-function settle(out) {
+export function settle(out) {
   const N = out.length;
   // Level by how loud it sounds, not by its sharpest hiss, so that voices match.
   const W = 882, loud = [];

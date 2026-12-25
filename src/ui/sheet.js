@@ -8,6 +8,7 @@ import { find } from '../stories.js';
 import { EndingPages, needName } from '../endings.js';
 import { VisitPages } from '../castaway.js';
 import { KindPages } from '../kinds.js';
+import { SongPages } from '../songs.js';
 import { NEEDS } from '../sim/grammar.js';
 import { tint, rgb } from './color.js';
 
@@ -31,7 +32,7 @@ const GROUPS = [
 
 export class Sheet {
   constructor(app) { this.app = app; }
-  setWorld(h) { this.h = h; this.p = new Prose(h); this.ends = new EndingPages(h, this.p); this.left = new VisitPages(h, this.p); this.kinds = new KindPages(h, this.p); }
+  setWorld(h) { this.h = h; this.p = new Prose(h); this.ends = new EndingPages(h, this.p); this.left = new VisitPages(h, this.p); this.kinds = new KindPages(h, this.p); this.songs = new SongPages(h, this.p); }
 
   // Families of words for c across the island, in the order they first appeared.
   families(c, t) {
@@ -47,10 +48,10 @@ export class Sheet {
 
   render(view, t) {
     const [kind, id, id2] = view;
-    return ({ island: () => this.island(t), ask: () => this.ask(t), concept: () => this.concept(id, t), word: () => this.word(id, t), village: () => this.village(id, t), person: () => this.person(id, t), compare: () => this.compare(id, id2, t), about: () => this.about(t), guess: () => this.guess(id, t, id2), stories: () => this.stories(t), marker: () => this.ends.marker(this.h.i.villages[id], id2, t), need: () => this.ends.need(id, t), kind: () => this.kinds.word(id, t), visit: () => this.left.page(t) })[kind]();
+    return ({ island: () => this.island(t), ask: () => this.ask(t), concept: () => this.concept(id, t), word: () => this.word(id, t), village: () => this.village(id, t), person: () => this.person(id, t), compare: () => this.compare(id, id2, t), about: () => this.about(t), guess: () => this.guess(id, t, id2), stories: () => this.stories(t), marker: () => this.ends.marker(this.h.i.villages[id], id2, t), need: () => this.ends.need(id, t), kind: () => this.kinds.word(id, t), visit: () => this.left.page(t), song: () => this.songs.page(id, id2, t) })[kind]();
   }
   title(view) {
-    return { island: 'The island', ask: 'Ask for a word', concept: 'On the map', word: 'The life of a word', village: 'A village', person: 'A person', compare: 'Side by side', about: 'About', guess: 'A question of ancestors', stories: 'Small things found', marker: 'The life of an ending', need: 'On the map', kind: 'One kind of it', visit: 'A visit' }[view[0]];
+    return { island: 'The island', ask: 'Ask for a word', concept: 'On the map', word: 'The life of a word', village: 'A village', person: 'A person', compare: 'Side by side', about: 'About', guess: 'A question of ancestors', stories: 'Small things found', marker: 'The life of an ending', need: 'On the map', kind: 'One kind of it', song: 'A song', visit: 'A visit' }[view[0]];
   }
 
   island(t) {
@@ -124,7 +125,7 @@ ${done ? `<p style="margin-top:16px">${p.origin(z.root, z.t)}</p>${x.c !== z.c ?
   }
   found(t) {
     const k = Math.floor(t / 10);
-    if (this.foundAt !== k) { this.foundAt = k; this.foundList = t > 90 ? find(this.h, this.p, Math.floor(t), this.ends, this.kinds) : []; }
+    if (this.foundAt !== k) { this.foundAt = k; this.foundList = t > 90 ? find(this.h, this.p, Math.floor(t), this.ends, this.kinds, this.songs) : []; }
     return this.foundList;
   }
   tale(x) { return `<div class="tale"><b>${x.title}</b>${x.text}</div>`; }
@@ -134,7 +135,7 @@ ${done ? `<p style="margin-top:16px">${p.origin(z.root, z.t)}</p>${x.c !== z.c ?
     const { h } = this, live = h.villages(t), has = (c) => live.some((v) => h.usual(v, c, t));
     return `<input id="hunt" placeholder="heron, grief, mother…" autocomplete="off" aria-label="Find an idea">
 <p class="small soft">Choose an idea to see how every village says it. Paler ones have no word yet.</p>
-${GROUPS.map(([g, cs]) => `<section><h2>${g}</h2><div class="pick">${cs.map((c) => `<a data-c="${c}" class="${has(c) ? '' : 'none'}">${gloss(c)}</a>`).join('')}</div></section>`).join('')}${this.kinds.ask()}${h.i.grammar ? `<section><h2>Building on a word</h2><div class="pick">${NEEDS.map((n) => `<a data-need="${n.i}">${needName(n.i)}</a>`).join('')}</div></section>` : ''}`;
+${GROUPS.map(([g, cs]) => `<section><h2>${g}</h2><div class="pick">${cs.map((c) => `<a data-c="${c}" class="${has(c) ? '' : 'none'}">${gloss(c)}</a>`).join('')}</div></section>`).join('')}${this.songs.ask(t)}${this.kinds.ask()}${h.i.grammar ? `<section><h2>Building on a word</h2><div class="pick">${NEEDS.map((n) => `<a data-need="${n.i}">${needName(n.i)}</a>`).join('')}</div></section>` : ''}`;
   }
 
   concept(c, t) {
@@ -210,6 +211,7 @@ ${GROUPS.map(([g, cs]) => `<section><h2>${g}</h2><div class="pick">${cs.map((c) 
       const now = p.nowHeard(pr, at), o = p.order(pr), src = i.proverbs[pr.origin];
       return `<div class="tale"><span class="saying">${cap(o.map((k) => h.word(pr.ls[k], at)).join(' '))}</span><button class="say" data-saying="${pr.id}" data-t="${at}" aria-label="Hear it">${SPEAKER}</button><br>“${p.english(pr)}” <span class="small soft">${p.person(src.by)}, ${src.year}${src.after ? `, after the ${({ famine: 'famine', surge: 'great wave', sickness: 'sickness', mountain: 'mountain fell' })[src.after]}` : ''}.</span>${now ? `<br><span class="small">${now.lost ? 'Some of its words have left the language. What people hear now is' : 'But the words have shifted, and what people hear now is'} “${now.text}”</span>` : ''}</div>`;
     }).join('')}`;
+    s += this.songs.village(v, at);
     s += this.kinds.village(v, at);
     s += this.ends.village(v, at);
     const others = h.villages(at).filter((u) => u !== v).map((u) => ({ u, d: h.apart(v, u, at) })).sort((a, b) => a.d - b.d);
@@ -273,8 +275,9 @@ ${GROUPS.map(([g, cs]) => `<section><h2>${g}</h2><div class="pick">${cs.map((c) 
 <p>Meanings slide when someone misreads what is being pointed at, or is stuck for a word and stretches one nearby.</p>
 <p>Some things need saying again and again: that there are several, that it is over. People press an ordinary word into service for it. As the sounds of the language change it wears down, until it can’t stand alone, and then it is an ending. After that, sounds change inside the joined word as they do in any other, and leave irregular words behind.</p>
 <p>Where people spend their days among many sorts of one thing, the plain word for it stops being enough, and they have to say which. How many words they end up with depends on what is about, and how much they talk of it.</p>
+<p>Somebody with a child to get to sleep puts a few words to a tune. Children pick the song up by ear and go on singing it. If a word means something to them they may sing it as people say it now. If it doesn’t, they sing what they heard. The changes that run through everyday talk pass the songs by, except that nobody can sing a sound that nobody makes any more.</p>
 <h2>What I put in by hand</h2>
-<p>The list of ${N} things to talk about, which ideas sit close to each other, about eighty kinds of sound change and how often each tends to happen, the sorts of fish, tree, snow, goat, wave and reed there are and where each is found, the six small things a language might want an ending for and which words might be tried, the point at which a worn word counts as an ending, the frames for sayings, and the word order, which is drawn by lot at the landing. The words, their histories and the languages were not written by anyone.</p>
+<p>The list of ${N} things to talk about, which ideas sit close to each other, about eighty kinds of sound change and how often each tends to happen, the sorts of fish, tree, snow, goat, wave and reed there are and where each is found, the six small things a language might want an ending for and which words might be tried, the point at which a worn word counts as an ending, the frames for sayings and songs, the scales for the tunes, and the word order, which is drawn by lot at the landing. The words, their histories and the languages were not written by anyone.</p>
 <h2>Isogloss</h2>
 <p>A line on a map with one way of saying something on one side, and another on the other. Ask for a word and you will see some.</p>`;
   }

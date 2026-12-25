@@ -131,10 +131,10 @@ export class IslandMap {
     const away = Math.min(1, Math.hypot(u, w) / 1.4), high = Math.max(0, Math.min(1, 1.5 - .5 * this.cam.z / (this.minZ || 1)));
     return { pan: Math.max(-.75, Math.min(.75, u * .8)), far: Math.min(1, .15 + .45 * high + .4 * away) };
   }
-  say(v, word, sub, color, big, pic = null) {
+  say(v, word, sub, color, big, pic = null, life = 0) {
     const s = this.spots[v.site];
     this.floats = this.floats.filter((f) => f.v !== v.id || f.t > 1.4).slice(-14);
-    this.floats.push({ v: v.id, x: s.x + (Math.random() - .5) * 26, y: s.y - 12, word, sub, color, t: 0, big, pic, life: big ? 4.6 : pic ? 4 : 3.2 });
+    this.floats.push({ v: v.id, x: s.x + (Math.random() - .5) * 26, y: s.y - 12, word, sub, color, t: 0, big, pic, life: life || (big ? 4.6 : pic ? 4 : 3.2) });
   }
 
   travel(a, b, route, boat) {
