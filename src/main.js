@@ -55,7 +55,7 @@ async function settle(seed, year = 0, visit = null) {
   const painted = await paintTerrain(island.world);
   if (mine !== app.arrival) return;
   const h = new History(island);
-  Object.assign(app, { island, h, t: 0, focus: -1, view: ['island'], trail: [], eventAt: 0, endingAt: 0, kindAt: 0, saidAt: 0, seed, want: year, painted, visiting: visit, code: visit ? visit.code : '', visitAt: 0 });
+  Object.assign(app, { island, h, t: 0, focus: -1, view: ['island'], trail: [], eventAt: 0, endingAt: 0, kindAt: 0, songAt: 0, saidAt: 0, seed, want: year, painted, visiting: visit, code: visit ? visit.code : '', visitAt: 0 });
   sheet.setWorld(h); sheet.foundAt = -1;
   map.setWorld(island, h, painted);
   river.setWorld(island, h);
@@ -127,6 +127,9 @@ function skipTo(t) {
   const k = app.island.kinds ? app.island.kinds.events : [];
   app.kindAt = 0;
   while (app.kindAt < k.length && k[app.kindAt].y <= t) app.kindAt++;
+  const s = app.island.songs ? app.island.songs.events : [];
+  app.songAt = 0;
+  while (app.songAt < s.length && s[app.songAt].y <= t) app.songAt++;
   $('caption').classList.remove('on');
 }
 
@@ -175,6 +178,11 @@ function mapView() {
     const cls = (v) => { const w = E.way(v, f, t); return !w ? -1 : roots.length > 1 ? roots.indexOf(w.x.root) : w.bound ? 0 : 1; };
     return { key: 'n' + f + '.' + roots.join('.'), classOf: cls, strength: .5, selected, label: (v) => { const w = E.way(v, f, t); return w ? { main: E.sign(w), sub: h.villageName(v, t), word: true, cls: cls(v) } : { main: h.villageName(v, t) || '·' }; } };
   }
+  if (app.view[0] === 'song') { // where it is sung, and how its first line goes there
+    const e = sheet.songs.e, by = new Map(e.singers(app.view[1], t).map((x) => [x.v.id, x])), cls = (v) => (by.has(v.id) ? 0 : -1), here = app.singer || (sheet.songs.now && sheet.songs.now.song === app.view[1] ? sheet.songs.now.v : null);
+    const all = [...by.values()], ways = (all.length ? e.words(all[0].ver, 0) : []).map((k) => [k, new Set(all.map((x) => e.s.versions[x.ver].forms[k])).size]), k = ways.reduce((a, b) => (b[1] > a[1] ? b : a), [0, 0])[0]; // the word they differ over most
+    return { key: 's' + app.view[1], classOf: cls, strength: .5, selected: here && by.has(here.id) ? here : null, label: (v) => { const x = by.get(v.id); return x ? { main: spell(e.segs(x.ver, k)), sub: h.villageName(v, t), word: true, cls: 0 } : { main: h.villageName(v, t) || '·' }; } };
+  }
   if (focus >= 0) {
     if (app.famAt !== focus + ':' + Math.floor(app.island.past / 50)) { app.famAt = focus + ':' + Math.floor(app.island.past / 50); app.fam = sheet.families(focus, t); }
     const cls = (v) => { const l = h.usual(v, focus, t); return l ? app.fam.get(h.root(l)) ?? -1 : -1; };
@@ -195,7 +203,7 @@ function chatter(dt) {
   let lo = 0, hi = s.length / 8;
   while (lo < hi) { const m = (lo + hi) >> 1; if (s[m * 8] < y) lo = m + 1; else hi = m; }
   if (app.close && app.t > 40) { app.close = false; map.fit(false); }
-  if (which(y)) return;
+  if (which(y) || cradle()) return;
   let n = 0;
   while (lo + n < s.length / 8 && s[(lo + n) * 8] === y) n++;
   if (!n) return;
@@ -233,6 +241,46 @@ function which(y) {
   return true;
 }
 
+// Every so often, from somewhere on the island, a line of a song.
+function cradle() {
+  if (app.t < 60 || app.voiceClock > 0 || performance.now() < (app.songClock || 0) || Math.random() > .3) return false;
+  const e = sheet.songs.e, all = e.s ? app.h.villages(app.t).flatMap((v) => e.here(v, app.t).slice(0, 2)) : [];
+  if (!all.length || (ear.playing && app.quietUntil !== undefined && performance.now() < app.quietUntil)) return false;
+  const x = all[Math.floor(Math.random() * all.length)];
+  app.songClock = performance.now() + 26000 + Math.random() * 20000; app.voiceClock = 8;
+  map.say(x.v, e.text(x.ver), '', '#ffe3cf', false, null, 7);
+  ear.sing([e.score(x.ver, 0, x.v.stress)], { who: e.who(x.v, app.t, x.song), at: map.place(x.v), soft: .8, over: true });
+  return true;
+}
+
+// Somebody asked to hear it.
+function hearSong(d) {
+  const [how, a, b] = d.split(','), pages = sheet.songs, e = pages.e, { h, island: i } = app, name = (n) => document.querySelectorAll(n);
+  const off = () => { name('.on-now').forEach((x) => x.classList.remove('on-now')); }, on = (x) => { off(); if (x) x.classList.add('on-now'); };
+  const hold = (secs) => { app.quietUntil = performance.now() + secs * 1000; app.reading = true; }, done = () => { off(); app.singer = null; app.reading = false; app.quietUntil = 0; };
+  const float = (v, ver, line) => { if (h.alive(v, app.t)) map.say(v, e.text(ver, line), '', '#ffe3cf', false, null, 6.5); };
+  if (how === 'one') { // from a list, without opening its page
+    const v = i.villages[+b], t = app.t, x = e.at(v, +a, t); if (!x) return;
+    hold(12); float(v, x[0], 0);
+    return ear.sing([0, 1].map((n) => e.score(x[0], n, v.stress)), { who: e.who(v, t, +a), done });
+  }
+  const now = pages.now; if (!now) return;
+  if (how === 'all' || how === 'at') {
+    const x = how === 'at' ? { v: i.villages[+a], ver: e.at(i.villages[+a], now.song, now.t)[0] } : now, order = how === 'all' ? [0, 1, 2, 0] : [0, 1];
+    hold(26); app.singer = how === 'at' ? x.v : null; const row = how === 'at' ? document.querySelector(`[data-v-row="${x.v.id}"]`) : null; if (row) on(row);
+    return ear.sing(order.map((n) => e.score(x.ver, n, x.v.stress)), { who: e.who(x.v, now.t, now.song), at: how === 'at' ? map.place(x.v) : undefined, done, step: (n, k) => {
+      if (n >= 0 && how === 'all') on(document.querySelector(`#lines [data-n="${order[n]}"]`)?.children[k]);
+    } });
+  }
+  const stops = how === 'round' ? pages.round(now.song, now.v, now.t).map((x) => ({ v: x.v, ver: x.ver, y: now.t, row: `[data-v-row="${x.v.id}"]` })) : pages.eras(now.ver, now.v, now.t).map((x, k) => ({ ...x, row: `.eras [data-k="${k}"]` }));
+  const some = how === 'era' ? [stops[+a]] : stops;
+  hold(some.length * 7);
+  ear.sing(some.map((s) => e.score(s.ver, 0, s.v.stress)), { more: some.map((s, k) => ({ who: e.who(s.v, s.y, now.song + k), at: how === 'round' ? map.place(s.v) : {} })), done, step: (n, k) => {
+    if (n < 0 || k) return; const row = document.querySelector(some[n].row); on(row); if (row && some.length > 1) row.scrollIntoView({ block: 'nearest', behavior: still ? 'auto' : 'smooth' });
+    if (how === 'round') app.singer = some[n].v;
+  } });
+}
+
 function roads(dt) {
   app.walkClock -= dt;
   if (app.walkClock > 0) return;
@@ -263,6 +311,12 @@ function finer() {
   while (k && app.kindAt < k.events.length && k.events[app.kindAt].y <= app.t) { const s = sheet.kinds.line(k.events[app.kindAt++]); if (s) caption(s[0], s[1]); }
 }
 
+// A song catches on, or outlives its meaning.
+function sung() {
+  const s = app.island.songs;
+  while (s && app.songAt < s.events.length && s.events[app.songAt].y <= app.t) { const x = sheet.songs.news(s.events[app.songAt++]); if (x) caption(x[0], x[1]); }
+}
+
 // News of the stranger's words.
 function aftermath() {
   const x = app.island.visit;
@@ -271,7 +325,7 @@ function aftermath() {
 
 // Things worth looking up for, said once and quietly.
 function happen() {
-  endings(); finer(); aftermath();
+  endings(); finer(); sung(); aftermath();
   const i = app.island, e = i.events, { p } = sheet, h = app.h;
   while (app.eventAt < e.length && e[app.eventAt].y <= app.t) {
     const x = e[app.eventAt++], v = x.v !== undefined ? i.villages[x.v] : null, at = Math.max(x.y, 1);
@@ -311,11 +365,12 @@ function caption(s, w) {
 function open(view, { back = false } = {}) {
   if (!back && JSON.stringify(view) !== JSON.stringify(app.view)) app.trail.push(app.view);
   if (app.trail.length > 60) app.trail.shift();
+  if (app.reading) { app.reading = false; app.singer = null; ear.hush(); app.quietUntil = 0; }
   app.view = view;
   if (view[0] === 'concept') app.focus = view[1];
-  if (view[0] === 'island' || view[0] === 'need') app.focus = -1;
+  if (view[0] === 'island' || view[0] === 'need' || view[0] === 'song') app.focus = -1;
   if (view[0] === 'visit') { const m = sheet.left.main(); app.focus = m ? m.c : -1; }
-  if (view[0] === 'need') map.fit(false);
+  if (view[0] === 'need' || view[0] === 'song') map.fit(false);
   if (view[0] === 'village' && !back) map.flyTo(app.island.villages[view[1]]);
   $('sheet').classList.remove('shut');
   layout(); refresh(true);
@@ -359,7 +414,7 @@ function sayWord(l, t, soft) {
 
 document.addEventListener('click', (e) => {
   if (!app.island) return;
-  const a = e.target.closest('[data-w],[data-v],[data-p],[data-c],[data-say],[data-go],[data-compare],[data-hearlife],[data-tour],[data-saying],[data-share],[data-leave],[data-guess],[data-option],[data-sayopt],[data-marker],[data-need],[data-sounds],[data-land],[data-unvisit],[data-kind]');
+  const a = e.target.closest('[data-w],[data-v],[data-p],[data-c],[data-say],[data-go],[data-compare],[data-hearlife],[data-tour],[data-saying],[data-share],[data-leave],[data-guess],[data-option],[data-sayopt],[data-marker],[data-need],[data-sounds],[data-land],[data-unvisit],[data-kind],[data-song],[data-sing]');
   if (!a) return;
   const d = a.dataset, i = app.island;
   if (d.say) return sayWord(+d.say, +d.t);
@@ -372,6 +427,8 @@ document.addEventListener('click', (e) => {
   }
   if (d.marker) return open(['marker', ...d.marker.split(',').map(Number)]);
   if (d.need) return open(['need', +d.need]);
+  if (d.sing) return hearSong(d.sing);
+  if (d.song) return open(['song', ...d.song.split(',').map(Number)]);
   if (d.kind) { const w = +d.kind, x = i.kinds.words[w]; sayKind(w, Math.max(app.t, x.year)); return open(['kind', w]); }
   if (d.w) { sayWord(+d.w, Math.max(app.t, i.lexemes[+d.w].year)); return open(['word', +d.w]); }
   if (d.v) return open(['village', +d.v]);
@@ -433,6 +490,7 @@ document.addEventListener('keydown', (e) => {
 map.onpick = (x) => {
   if (!app.begun) return;
   if (!x) { if (innerWidth <= 820) { $('sheet').classList.add('shut'); layout(); } return; }
+  if (app.view[0] === 'song' && sheet.songs.e.singers(app.view[1], app.t).some((s) => s.v === x.v)) { open(['song', app.view[1], x.v.id]); return hearSong('at,' + x.v.id); }
   if (x.l) { sayWord(x.l, app.t); return open(['word', x.l]); }
   open(['village', x.v.id]);
 };

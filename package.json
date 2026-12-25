@@ -11,6 +11,7 @@
     "evidence": "node tools/evidence.js",
     "evidence:endings": "node tools/evidence-endings.js",
     "evidence:visits": "node tools/evidence-visits.js",
-    "evidence:kinds": "node tools/evidence-kinds.js"
+    "evidence:kinds": "node tools/evidence-kinds.js",
+    "evidence:songs": "node tools/evidence-songs.js"
   }
 }

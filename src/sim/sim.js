@@ -12,6 +12,7 @@ import { Rng } from './rng.js';
 import { makeWorld } from './world.js';
 import { Grammar } from './grammar.js';
 import { Kinds } from './kinds.js';
+import { Songs } from './songs.js';
 import { CONCEPTS, CI, CORE, N, INVENTIONS } from './concepts.js';
 import {
   SEG, ID, Forms, parse, isV, syllables, sayable, stressIndex, formDistance, applyRule, RULES, ruleTouches, nuclei,
@@ -46,7 +47,7 @@ export { SHAPES };
 export class Island {
   constructor(seed, options = {}) {
     this.seed = seed;
-    this.opt = { contact: 1, soundChange: 1, learning: 1, innovation: 1, grammar: 1, kinds: 1, ...options };
+    this.opt = { contact: 1, soundChange: 1, learning: 1, innovation: 1, grammar: 1, kinds: 1, songs: 1, ...options };
     this.rng = new Rng(seed + '/life');
     this.world = makeWorld(seed);
     this.year = 0;
@@ -74,6 +75,7 @@ export class Island {
     this.scratch = new Float64Array(SEG.length);
     this.grammar = this.opt.grammar ? new Grammar(this) : null;
     this.kinds = this.opt.kinds ? new Kinds(this) : null;
+    this.songs = this.opt.songs ? new Songs(this) : null;
     this.start();
   }
 
@@ -129,7 +131,7 @@ export class Island {
     const { rng } = this;
     const p = {
       id: this.people.length, born: this.year, died: -1, v: v.id, home: v.id, parents: a ? [a.id, b ? b.id : -1] : null, name: -1, nameLex: null, coined: 0,
-      lex: new Int32Array(N * K), wt: new Float32Array(N * K), bits: 0, spouse: -1, charm: .6 + rng.float() * .9, palette: null, old: null, kids: 0, gram: null, kinds: null,
+      lex: new Int32Array(N * K), wt: new Float32Array(N * K), bits: 0, spouse: -1, charm: .6 + rng.float() * .9, palette: null, old: null, kids: 0, gram: null, kinds: null, songs: null,
     };
     this.people.push(p);
     v.people.push(p);
@@ -513,6 +515,7 @@ export class Island {
     }
     if (this.grammar) for (const v of live) if (v.ended < 0) { this.grammar.year(v); yield; }
     if (this.kinds) { for (const v of live) if (v.ended < 0) { this.kinds.year(v); yield; } this.kinds.contacts(live.filter((v) => v.ended < 0)); }
+    if (this.songs) { for (const v of live) if (v.ended < 0) this.songs.year(v); this.songs.contacts(live.filter((v) => v.ended < 0)); yield; }
     const now = this.villages.filter((v) => v.ended < 0);
     if (this.opt.contact) { this.contacts(now); yield; }
     if (this.opt.soundChange) for (const v of now) this.soundChange(v);
@@ -569,7 +572,7 @@ export class Island {
         }
       }
     }
-    p.lex = p.wt = p.gram = p.kinds = null;
+    p.lex = p.wt = p.gram = p.kinds = p.songs = null;
     p.palette = null;
   }
 
@@ -744,6 +747,7 @@ export class Island {
     }
     if (this.grammar) this.grammar.after(v, rule, marked, id);
     if (this.kinds) this.kinds.shift(v, rule, id);
+    if (this.songs) this.songs.shift(v, rule);
     v.done.push(id);
     if (v.stress === 'penult' && /loss of final short/.test(rule.name)) v.stress = 'final';
     else if (v.stress === 'final' && this.rng.chance(.12)) v.stress = 'penult';
@@ -1005,6 +1009,7 @@ export class Island {
     }
     if (this.grammar) this.grammar.split(v, u, group);
     if (this.kinds) this.kinds.split(v, u, group);
+    if (this.songs) this.songs.split(v, u);
     for (const pr of v.names) if (pr.alive && rng.chance(.7)) {
       const q = { ...pr, id: this.proverbs.length, v: u.id, from: pr.id, since: this.year, ls: pr.ls.map(carry) };
       for (const l of q.ls) this.lexemes[l].keep = true;
